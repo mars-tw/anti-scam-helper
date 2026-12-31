@@ -1,7 +1,7 @@
-// 士軒 11/5 18:21：短網址一律展開；展開後落 LINE 群組／社群邀請 → strong-gate 強特徵（≥6）；
+// 維護者 11/5 18:21：短網址一律展開；展開後落 LINE 群組／社群邀請 → strong-gate 強特徵（≥6）；
 // 已確認邀請碼進特徵庫（真碼只在本機 data/，測試用假碼）。對抗：多層短網址、大小寫、帶參數；
 // 自查：直接貼非短網址正常群邀不變；一般短網址落正常頁低分不發；展開失敗／CF 既有路徑；
-// excludeChats／Hao 三群／頂層 notify／一頁式與「加新群配外部網址」未決項不碰。
+// excludeChats／Tao 三群／頂層 notify／一頁式與「加新群配外部網址」未決項不碰。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { outboundGate, strongFeature, STRONG_SHORT_INVITE, STRONG_MIN_SCORE } from "../guard/strong-gate.mjs";
@@ -88,13 +88,13 @@ test("展開失敗／CF 挑戰：既有路徑（unreachable／無 invite 名稱�
   assert.notEqual(o.result, "invite");
 });
 
-test("excludeChats／Hao warnOnly：強特徵可發通知但不踢；頂層 notify 不因本改動變 kick", () => {
+test("excludeChats／Tao warnOnly：強特徵可發通知但不踢；頂層 notify 不因本改動變 kick", () => {
   const text = "https://user351595.pse.is/9tk57c";
   const names = ["短網址導向群組邀請"];
   assert.equal(outboundGate({ score: 0, names }, { text }).send, true);
-  for (const scope of [{ excludeChats: ["bear"] }, { warnOnly: new Set(["hao1"]) }, { learnOnly: new Set(["learn"]) }]) {
+  for (const scope of [{ excludeChats: ["bear"] }, { warnOnly: new Set(["tao1"]) }, { learnOnly: new Set(["learn"]) }]) {
     assert.equal(kickScopeDecision({ chatId: "bear", text, names, verdict: "OK", review: "OK", scope }).kick, false);
-    assert.equal(kickScopeDecision({ chatId: "hao1", text, names, verdict: "SCAM", review: "SCAM", scope }).kick, false);
+    assert.equal(kickScopeDecision({ chatId: "tao1", text, names, verdict: "SCAM", review: "SCAM", scope }).kick, false);
   }
 });
 

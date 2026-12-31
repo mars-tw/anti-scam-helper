@@ -227,7 +227,7 @@ test('12/04 02:08 案：踢人群、第一層 GPT＋覆核都判 SCAM 的遷移�
   assert.ok(hasLog(r, 'kick-group-dual-scam-deleted', 'm1204'));
 });
 
-// 12/4 第三輪（士軒「踢人刪文時一定要告知理由」）：只刪不踢也要在群裡講原因；以前這則「已刪除」通知會因為沒有強特徵被發話閘擋掉（悄悄刪）。
+// 12/4 第三輪（維護者「踢人刪文時一定要告知理由」）：只刪不踢也要在群裡講原因；以前這則「已刪除」通知會因為沒有強特徵被發話閘擋掉（悄悄刪）。
 test('只刪不踢：刪完一定公告，而且寫出白話理由（假群組）', async () => {
   const r = await runGuard({ live: [msg('m-why', { text: FAKE_MOVE })], done: (x) => x.deletes.length >= 1 && x.sends.some((f) => f.chatId === 'cA') });
   assert.deepEqual(r.deletes.map((x) => x.messageId), ['m-why']);

@@ -1,4 +1,4 @@
-// 士軒 11/5 19:57–19:59：帶單老師 LINE@ 過 strong-gate 時要踢。純函式層對抗測試。
+// 維護者 11/5 19:57–19:59：帶單老師 LINE@ 過 strong-gate 時要踢。純函式層對抗測試。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BANDAN_LINE_OA, bandanLineOaAction, isBandanLineOa } from "../guard/line-oa-bandan.mjs";

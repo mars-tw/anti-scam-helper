@@ -23,7 +23,7 @@ test("10/31 Codex：泛稱短網址無具體網域 → 不可單模通知；覆�
   assert.equal(visionSoloMayNotify({ reason: CODEX, review: "SCAM" }), true);
 });
 
-test("10/31 Codex 對抗：踢人群／非踢人群／Hao0321 三群門檻相同；踢人條件不動", () => {
+test("10/31 Codex 對抗：踢人群／非踢人群／Tao0456 三群門檻相同；踢人條件不動", () => {
   const policies = {
     cKick: {},
     cNotify: {},
@@ -44,14 +44,14 @@ test("10/31 Codex 對抗：踢人群／非踢人群／Hao0321 三群門檻相同
   assert.equal(decideChatKick({ score: 0, verdict: "UNSURE", review: "SCAM", expandedInvite: true, ordinaryMember: true }), "kick");
 });
 
-test("10/31 AI寶：機器人 ID 不回；真人照常；出口必有（AI代理）", () => {
+test("10/31 AI貝：機器人 ID 不回；真人照常；出口必有（AI代理）", () => {
   const skip = makeReplySkip({
     botIds: [
-      ...botIdsFromProtected([{ note: "假群內機器人 AI寶", ids: ["u-aibao-fake"] }]),
+      ...botIdsFromProtected([{ note: "假群內機器人 AI貝", ids: ["u-aibei-fake"] }]),
       "u-community-bot",
     ],
   });
-  assert.equal(skip("u-aibao-fake"), true);
+  assert.equal(skip("u-aibei-fake"), true);
   assert.equal(skip("u-community-bot"), true);
   assert.equal(skip("u-human-member"), false);
   assert.equal(withAgentLabel("這要等本人回覆"), "這要等本人回覆（AI代理）");

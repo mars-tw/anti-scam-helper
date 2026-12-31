@@ -1,4 +1,4 @@
-// Grok Bot 11/15 08:30 裁決：同群同一人的「文字類」疑似詐騙通知只發第一則，之後不同 messageId 的通知只記錄、不發送。
+// 審查者 11/15 08:30 裁決：同群同一人的「文字類」疑似詐騙通知只發第一則，之後不同 messageId 的通知只記錄、不發送。
 // 本模組為純函式／純記憶體狀態，不做任何 I/O；刪除與踢人另走各自流程，不受影響。
 // 看圖／QR／檔案類（引流圖）仍由 lure-kick.mjs 的「同人只通知一次、之後靜默刪」機制負責，這裡不介入。
 import { chmodSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ export function notifyOnceWindowMs(cfg, lureCfg) {
   return lureWindowMs(lureCfg);
 }
 
-// 12/3 誤判審查（上井 07:33／07:34 同一人 1 分鐘內收到兩則）：查日誌，兩則是不同訊息、走同一個 notifyAdmins（同群同人計），
+// 12/3 誤判審查（範例 07:33／07:34 同一人 1 分鐘內收到兩則）：查日誌，兩則是不同訊息、走同一個 notifyAdmins（同群同人計），
 // 真正原因是守衛 07:34:22 重啟，記憶體裡的「第一則」紀錄清空，重啟後補掃的第二則就當成第一則。所以把紀錄存檔、重啟後讀回（仍以同群＋同人計）。
 // 存檔只影響「少發通知」：不碰刪文、踢人、評分與通知閘；讀不到、壞檔、過期、時間異常的紀錄一律當沒有（不會因此多擋或少擋）。
 /** 讀回的紀錄最多回溯這麼久（視窗上限 180 分鐘）；更舊的一律丟掉。 */
@@ -115,7 +115,7 @@ export class NotifyOnceState {
   size() { return this.map.size; }
 }
 
-// 12/3 00:42（Codex 群同一則先發「處理中」再發「已刪除」）：刪文路徑的「處理中」預告（link-delete）不再發，
+// 12/3 00:42（A 群同一則先發「處理中」再發「已刪除」）：刪文路徑的「處理中」預告（link-delete）不再發，
 // 刪成功只留「已刪除」（done-deleted），刪失敗發「無法刪除」（link-delete-failed）；跟 11/14 刪文踢人不發預告的做法一致。
 // 只動這一種預告；踢人預告（removed）、其他通知、刪文／踢人的判斷與動作都不變。
 export const DELETE_PREVIEW_KINDS = new Set(["link-delete"]);

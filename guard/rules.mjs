@@ -1,6 +1,7 @@
 // 規則計分（反詐守衛第一層）：每類命中加分，同一類只算一次。純函式，方便測試（test/guard-rules.test.mjs）。
 // 比對前先做正規化：全形轉半形（NFKC），並另外準備一份「去掉所有空白」的版本（含全形空白、零寬字元），
 // 「本 群 明 天 要 刪 除」「換　群」這類用空格拆字躲關鍵字的寫法也會命中。原文或去空白版任一命中就算。
+import { allow } from "./allowlists.mjs";
 import { analyzeName } from "./fakeadmin.mjs";
 import { lookalikeExchange } from "./redpacket.mjs";
 import { KNOWN_SCAM_INVITE, hasKnownScamInvite } from "./known-scam-invite.mjs";
@@ -12,30 +13,32 @@ import { TRAVEL_LURE } from "./fake-brand-group.mjs";
 // 常見短網址服務（貼這些等於看不到真正的目的地）。
 export const SHORTENERS = ["bit.ly", "bit.do", "reurl.cc", "tinyurl.com", "tiny.cc", "pse.is", ...["", 1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`lihi${n}.cc`, `lihi${n}.com`, `lihi${n}.me`]), "ppt.cc", "myppt.cc", "is.gd", "v.gd", "t.ly", "shorturl.at", "shorturl.asia", "cutt.ly", "1url.cz", "ada.nz", "cutt.us", "tny.im", "u.nu", "n9.cl", "surl.li", "ouo.io", "shrtco.de", "9m.no", "t.cn", "kutt.it", "han.gl", "me2.do", "vo.la", "sor.bz", "rb.gy", "ow.ly", "buff.ly", "s.id", "goo.su", "gg.gg", "x.gd", "rebrand.ly", "short.gy", "shorturl.gg", "0rz.tw", "risu.io", "cli.re", "u.to", "clck.ru", "qrco.de", "tw.gg", "url.cn", "dwz.cn", "suo.im", "supr.link", "urlr.me"];
 
-// 士軒 2026-11-13：flyn.co（302 到 LINE 社群邀請的詐騙短網址）。用 push 加入，RULES 在下面才建立，所以三條短網址 regex 都會含它。
+// 維護者 2026-11-13：flyn.co（302 到 LINE 社群邀請的詐騙短網址）。用 push 加入，RULES 在下面才建立，所以三條短網址 regex 都會含它。
 SHORTENERS.push("flyn.co");
-// 士軒 2026-11-13 16:58：url.kr 加入已知短網址清單，走既有展開流程。
+// 維護者 2026-11-13 16:58：url.kr 加入已知短網址清單，走既有展開流程。
 SHORTENERS.push("url.kr");
-// 11/18 Grok Bot 准：urlvanish.com（藏落地網址服務；11/18 13:31 冒名記事本用它藏群邀請）加入短網址名單，走既有展開與評分流程。
+// 11/18 審查者 准：urlvanish.com（藏落地網址服務；11/18 13:31 冒名記事本用它藏群邀請）加入短網址名單，走既有展開與評分流程。
 SHORTENERS.push("urlvanish.com");
-// 11/19 Grok Bot 准，以 f8808d6 重做 11/10 C3；只補進已知短網址，走唯讀展開＋評分；不進 scamDomains，不改刪踢條件。
+// 11/19 審查者 准，以 f8808d6 重做 11/10 C3；只補進已知短網址，走唯讀展開＋評分；不進 scamDomains，不改刪踢條件。
 SHORTENERS.push("sdu.sk");
 // 11/22 自動反思：url.asia（免註冊短網址服務）加入已知短網址，走既有唯讀展開＋評分；不進 scamDomains，不改刪踢條件與門檻。
 SHORTENERS.push("url.asia");
-// 11/23 自動反思提案 1，Grok Bot 准離線寫（未部署）：psee.io（PicSee 另一網域，首頁 301 到 PicSee；冒名管理員用其子網域貼群邀）加入已知短網址，
+// 11/23 自動反思提案 1，審查者 准離線寫（未部署）：psee.io（PicSee 另一網域，首頁 301 到 PicSee；冒名管理員用其子網域貼群邀）加入已知短網址，
 // 走既有唯讀展開＋評分；不進 scamDomains、不改刪踢條件與門檻。
 SHORTENERS.push("psee.io");
 
 // 平台官方短網址（影音、社群、地圖、主流電商自家的分享連結）：目的地一定在該平台上，不算「看不到目的地的短網址」，
 // 也不算詐騙依據（LINE 的 lin.ee 例外：照 LINE 邀請規則判斷）。
+// 開源版：allowlists.json 填了 mediaDomains 才會這樣算；沒填就和其他短網址一樣看待。
 export const PLATFORM_SHORTENERS = ["youtu.be", "b23.tv", "t.co", "fb.me", "fb.watch", "redd.it", "amzn.to", "amzn.asia", "a.co", "shp.ee", "s.shopee.tw", "s.click.taobao.com", "m.tb.cn", "xhslink.com", "v.douyin.com", "vm.tiktok.com", "vt.tiktok.com", "spoti.fi", "apple.co", "goo.gl/maps", "maps.app.goo.gl", "g.co", "msft.it", "aka.ms", "nyti.ms", "wp.me", "dlvr.it", "ift.tt", "lnkd.in", "pin.it"];
 // 主流影音／社群／新聞／交易所等網站：網址本身不加分（規則另外看引流字眼）。
-export const MAINSTREAM_CONTENT_DOMAINS = ["youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "bilibili.com", "b23.tv", "twitch.tv", "tiktok.com", "douyin.com", "xiaohongshu.com", "instagram.com", "facebook.com", "fb.watch", "threads.net", "threads.com", "x.com", "twitter.com", "reddit.com", "podcasts.apple.com", "open.spotify.com", "spotify.com", "soundcloud.com", "dcard.tw", "ptt.cc", "mobile01.com", "bahamut.com.tw", "gamer.com.tw", "pixnet.net", "vocus.cc", "substack.com", "dev.to", "zhihu.com", "weibo.com", "linkedin.com", "pinterest.com", "news.google.com", "udn.com", "ltn.com.tw", "chinatimes.com", "ettoday.net", "setn.com", "tvbs.com.tw", "cna.com.tw", "pts.org.tw", "storm.mg", "thenewslens.com", "technews.tw", "ithome.com.tw", "inside.com.tw", "bnext.com.tw", "businessweekly.com.tw", "cw.com.tw", "bbc.com", "bbc.co.uk", "cnn.com", "nytimes.com", "reuters.com", "bloomberg.com", "theverge.com", "techcrunch.com", "wired.com", "engadget.com", "nikkei.com", "tradingview.com", "pionex.com", "pionexapp.com", "binance.com", "okx.com", "bybit.com", "bitget.com", "coinmarketcap.com", "coingecko.com", "max.maicoin.com", "bitopro.com", "investing.com", "cnyes.com", "shopee.tw", "momoshop.com.tw", "pchome.com.tw", "books.com.tw", "amazon.co.jp", "rakuten.com.tw", "taobao.com", "tmall.com", "jd.com"];
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const MAINSTREAM_CONTENT_DOMAINS = allow("mainstreamDomains");
 
 // 詢問或提醒詐騙（「這是詐騙嗎」「是不是詐騙」「有人收到這個嗎」「這可信嗎」「小心詐騙」）：扣分，也是 questionRedact 認定「詢問者」的依據。
 export const ASK_SCAM = /(這|那)(個|些|則|種)?(是|應該是|根本是|算)詐騙|是詐騙嗎|詐騙嗎|是不是(詐騙|詐團|騙人|騙局|假的)|是(真|假)的嗎|有(人|沒有人)(也)?收到(這|類似|一樣)|(這|那)(個|種|則)?.{0,4}(可信|能信|可以信|靠譜|安全)(嗎|不)|可信嗎|(不要|別|勿|千萬別)(點|加入|相信|匯款|上當|理)|冒充|假冒|165\s*(查證|反詐|專線)?|小心(詐騙|被騙|上當)|(有人|大家).{0,6}(被騙|遇過|知道.{0,6}(真假|詐騙))/;
 
-// 士軒 12/5（礦工群假搬家文「因為本群混入太多機器人…甚至是冒充管理員…決定建一個新群…新群組杜絕廣告、詐騙」）：
+// 維護者 12/5（礦工群假搬家文「因為本群混入太多機器人…甚至是冒充管理員…決定建一個新群…新群組杜絕廣告、詐騙」）：
 // 假搬家文自己就會寫「冒充管理員」「詐騙太多」當理由。ASK_SCAM 裡單獨出現的「冒充／假冒」只是提到，不代表在提醒或詢問；
 // ASK_SCAM_CLEAR＝ASK_SCAM 去掉那一項，剩下的都是明確的提醒／詢問（這是詐騙、是詐騙嗎、不要點、小心詐騙、165、有人收到這個嗎…）。兩者要一起維護。
 export const ASK_SCAM_CLEAR = /(這|那)(個|些|則|種)?(是|應該是|根本是|算)詐騙|是詐騙嗎|詐騙嗎|是不是(詐騙|詐團|騙人|騙局|假的)|是(真|假)的嗎|有(人|沒有人)(也)?收到(這|類似|一樣)|(這|那)(個|種|則)?.{0,4}(可信|能信|可以信|靠譜|安全)(嗎|不)|可信嗎|(不要|別|勿|千萬別)(點|加入|相信|匯款|上當|理)|165\s*(查證|反詐|專線)?|小心(詐騙|被騙|上當)|(有人|大家).{0,6}(被騙|遇過|知道.{0,6}(真假|詐騙))/;
@@ -70,11 +73,11 @@ export const RULES = [
   { name: "兼職刷單", score: 2, pattern: /兼職.{0,10}(日領|日結|月入|輕鬆|在家|加)|日領|日結|刷單|在家(工作|賺)|輕鬆賺|躺賺|零經驗.{0,6}(月入|日入|日領)|月入\s*\d+萬|按讚.{0,6}(賺|領)|墊付.{0,6}返(佣|傭)|領任務/ },
   { name: "私下聯繫", score: 2, pattern: /私我|私聊|私訊我|密我|加我好友|單獨聯繫|私下聯繫|找我拿|點我頭像|頭像加|加好友.{0,6}(領|拿|送|詳談)/ },
   { name: "貸款博弈", score: 2, pattern: /免審|免照會|快速撥款|當日撥款|小額貸|借貸|代辦貸款|(信用|聯徵)(瑕疵|不良).{0,6}(可貸|也能貸)|博弈|娛樂城|百家樂|運彩.{0,6}(帶|老師|穩)|老虎機|首儲|儲值送/,
-    // 12/10（士軒「新的詐騙」）：沒寫上面這些字的博弈招攬文（返水、體驗金、週週紅包、升級禮金、平轉…），見 gambling-promo.mjs。
+    // 12/10（維護者「新的詐騙」）：沒寫上面這些字的博弈招攬文（返水、體驗金、週週紅包、升級禮金、平轉…），見 gambling-promo.mjs。
     also: gamblingPromoText },
   // 假搬家：冒充管理員要成員移到「新群」，新群裡才是投資詐騙或釣魚。真正的社群管理員不受守衛處理。
   { name: "假群組公告", score: 6, pattern: /(移|搬|轉|遷)(至|到|往|去)\s*(新|備用|另一?個)?\s*\d*\s*(號)?\s*(群|社群)|新\s*\d+\s*(號)?\s*(群|社群)|重新\s*(➕|＋|\+|加入|加一下|入群|進群)|統一\s*(核准|核準|審核|通過)|舊群.{0,6}(解散|關閉|停用)|(起|開始)[，,、\s]*(本|此|原)(群|社群|群組).{0,3}(解散|關閉|停用)|移駕.{0,2}(新|另一?個|備用)(的)?(群|社群|群組)|新(的)?(群|社群|群組)((已經|已)(開好|建好|開通|成立)|(開好|建好)了)|只(接受|收|限)原成員|原成員.{0,8}(進入|加入|審核|核准|入群|進群)|(廣告|騷擾|詐騙|機器人|垃圾訊息).{0,8}(爆破|襲擾|洗版|入侵|攻擊|轟炸).{0,30}(第二|二|新|另一?個|備用)(個)?(群|社群|群組|社團)|(麻煩|請|各位|大家|所有人).{0,6}(進入|加入|前往|移至|轉到|申請進入)(第)?(二|2|兩)(個)?(群|社群|群組|社團)|(群組|社群)\s*(搬家|遷移)|備用群|(另外|重新)(成立|建立?|開)(了)?(新)?(群|社群)|(決定|已經?|只好|另外|重新|所以)建(立|了|個)?(一|1)?個?新(的)?(群|社群|群組|社團)|(機器人|廣告)(太多|很多|洗版).{0,15}(新群|新社群)|開啟新專案/,
-    // 12/7 上井生魚片群：換了說法、整則不寫「群」字的搬家文（「另外準備了一個備用的地方」「新的地方與原本這裡性質相同」…），見 quiet-move.mjs。
+    // 12/7 範例美食館群：換了說法、整則不寫「群」字的搬家文（「另外準備了一個備用的地方」「新的地方與原本這裡性質相同」…），見 quiet-move.mjs。
     also: quietMoveText },
   // 假換群（明確版）：「本群明天要刪除」「請大家加入新群」「新群連結如下」。比對時已去掉空白（「本 群 明 天 要 刪 除」也算）。
   { name: "假群組連結", score: 6, pattern: /(請|大家|各位|所有人|全體|麻煩).{0,6}(加入|進入|前往|移至|轉到)(到)?(我們的?|這個?|以下|下面的?|下方的?)?新(的)?(群|社群|群組|社團)|(本|此|這個?|原|舊)(群|社群|群組|社團)(決定|宣布|將於|於|明天|明日|明早|今天|今晚|即將|馬上|稍後|近期|將|要|會|已經|已|準備)+.{0,3}(被)?(刪除|刪掉|解散|關閉|停用|作廢|不再使用)|(群|社群|群組|社團)(決定|宣布|將於|明天|明日|明早|今天|今晚|即將|馬上|稍後|近期|將|要|會)+.{0,4}(被)?(刪除|刪掉|解散|關閉|停用)|新(的)?(群|社群|群組|社團)(連結|網址|入口|QR|qr)?(如下|在這|在此|點這|點此|請點|[:：👉⬇↓])|請(大家|各位|所有人|全體)?.{0,6}(移步|轉移|前往|加入|點擊?)(到|至)?(新|另一?個|備用)(的)?(群|社群|群組|社團)|(廣告|騷擾|詐騙)(太多|過多|很多|嚴重).{0,24}(解散|關閉|刪除|新(群|社群|群組|社團))/ },
@@ -94,10 +97,10 @@ export const RULES = [
   // 仿冒精品：1:1／複刻／高仿／原單／尾單／AAA 這類用語＋連結。
   { name: "仿冒精品連結", score: 3, pattern: /^(?=[\s\S]*(1\s*[:：比]\s*1|複刻|復刻|高仿|原單|尾單|A{3}級?|頂級(精品|名牌)|精品.{0,4}(複刻|高仿|代購)))(?=[\s\S]*(https?:\/\/|(?:[a-z0-9-]+\.)+[a-z]{2,}\/))/i },
   // 數字子網域＋短路徑（6786.xxx.net/ck3 這類輪換網址）。
-  // 12/28（士軒「新的詐騙」：go99.xxx-ip.com/8loBflL/ 這種，父網域是任何人都能免費開子網域的 FreeDNS 共用網域）：字母＋數字的輪換子網域（go99、vip66）接「大小寫混數字」的隨機短碼也算；
+  // 12/28（維護者「新的詐騙」：go99.xxx-ip.com/8loBflL/ 這種，父網域是任何人都能免費開子網域的 FreeDNS 共用網域）：字母＋數字的輪換子網域（go99、vip66）接「大小寫混數字」的隨機短碼也算；
   // 不加 i 旗標才分得出大小寫（page2、my-bucket 這類一般路徑不算）。一般網站清單上的網址不算。
   { name: "數字子網域短路徑", score: 2, normalOnly: true, onBenignStripped: true, pattern: /(?<![\w.@-])(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/)?(?:\d{2,6}\.[A-Za-z0-9-]+\.[A-Za-z]{2,4}\/[A-Za-z0-9_-]{1,10}|[A-Za-z]{1,4}\d{1,4}\.[A-Za-z0-9-]+\.[A-Za-z]{2,4}(?:\.[A-Za-z]{2})?\/(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{5,10})\/?(?![\w\/.-])/ },
-  // 12/28（士軒「新的詐騙」）：同一套旅遊促銷話術換免費子網域一直發（12/20 xxx.eu.cc、12/28 go99.xxx-ip.com），只擋網域擋不完。
+  // 12/28（維護者「新的詐騙」）：同一套旅遊促銷話術換免費子網域一直發（12/20 xxx.eu.cc、12/28 go99.xxx-ip.com），只擋網域擋不完。
   // 話術＋不在一般網站清單的連結 → 加分送覆核。踢人由「假旅行團社群」類別決定（high-risk9.mjs：網址展開不了時，兩個模型都判詐騙才踢）。
   { name: "旅遊促銷引流", score: 2, onBenignStripped: true, pattern: new RegExp(`${TRAVEL_LURE.source}[\\s\\S]{0,40}(?:https?:\\/\\/|(?:[a-z0-9-]+\\.)+[a-z]{2,}\\/)`, "i") },
   // 免費子網域（xxx.eu.cc 等）：常被拿來架一次性詐騙頁。
@@ -116,32 +119,25 @@ export const RULES = [
 ];
 
 // 正常技術、地圖、影音、官方網站：不因為「有網址」加分（短網址、LINE 邀請另外計）。
-export const DEFAULT_BENIGN_DOMAINS = ["github.com", "gitlab.com", "google.com", "goo.gl/maps", "maps.app.goo.gl", "youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "bilibili.com", "twitch.tv", "instagram.com", "fb.watch", "reddit.com", "openai.com", "anthropic.com", "claude.ai", "x.ai", "grok.com", "gemini.google.com", "ai.google.dev", "huggingface.co", "npmjs.com", "pypi.org", "stackoverflow.com", "wikipedia.org", "medium.com", "hackmd.io", "notion.so", "x.com", "twitter.com", "facebook.com", "threads.net", "gov.tw", "edu.tw", "microsoft.com", "apple.com", "cursor.com", "meta.ai", "nvidia.com", "amd.com", "intel.com", "amazon.com", "aws.amazon.com", "cloudflare.com", "ibm.com", "oracle.com", "adobe.com", "samsung.com", "tsmc.com", "asus.com", "docker.com", "python.org", "nodejs.org", "mozilla.org", "kaggle.com", "arxiv.org", "mistral.ai", "deepseek.com", "perplexity.ai", "ollama.com", "openrouter.ai", "vercel.com", "azure.com", "bitbucket.org", "antigravity.google", "techorange.com", "midjourney.com", "docs.", "developer."].concat(PLATFORM_SHORTENERS, MAINSTREAM_CONTENT_DOMAINS).filter((d, i, a) => a.indexOf(d) === i);
-// 士軒 11/27 07:25（Grok Bot 轉）「applealmond.com 和 mobileai.net 列為安全網站」：只放完整主機名，不放萬用子網域。
-// Grok Bot 11/27 08:03 裁定：另外加上 www.applealmond.com、www.mobileai.net 兩個完整主機名；m.、sub.、www.x.evil.tld、全形點仍不放行。
-export const BENIGN_EXACT_HOSTS = Object.freeze(["applealmond.com", "mobileai.net", "www.applealmond.com", "www.mobileai.net"]);
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const DEFAULT_BENIGN_DOMAINS = allow("benignDomains");
+// 維護者 11/27 07:25（審查者 轉）「applealmond.com 和 mobileai.net 列為安全網站」：只放完整主機名，不放萬用子網域。
+// 審查者 11/27 08:03 裁定：另外加上 www.applealmond.com、www.mobileai.net 兩個完整主機名；m.、sub.、www.x.evil.tld、全形點仍不放行。
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const BENIGN_EXACT_HOSTS = allow("benignExactHosts");
 // 網域前後要有邊界：fakenvidia.com、nvidia.com.evil.ru 這類仿冒不算一般網域（docs.／developer. 這類前綴除外）。
 export function benignUrlPattern(domains = DEFAULT_BENIGN_DOMAINS, exactHosts = BENIGN_EXACT_HOSTS) {
   const esc = (d) => d.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const tail = "(?=$|[\\/?#:\\s，。）)」』])(?![。．｡][^\\s\\/?#:])";
   const alts = domains.map((d) => esc(d) + (d.endsWith(".") ? "" : tail)).join("|");
-  // 士軒 11/27 07:25＋Grok Bot 08:03：只認清單上的完整主機名（含明確加上的 www.x）；sub.x、m.x、www.x.evil.tld、notx 都不放行。不管主機 config 有沒有自訂 benignDomains 都會加上。
+  // 維護者 11/27 07:25＋審查者 08:03：只認清單上的完整主機名（含明確加上的 www.x）；sub.x、m.x、www.x.evil.tld、notx 都不放行。不管主機 config 有沒有自訂 benignDomains 都會加上。
   const exact = (exactHosts ?? []).filter((h) => typeof h === "string" && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(h)).map((h) => esc(h) + tail).join("|");
-  const host = exact ? `(?:([\\w-]+\\.)*(${alts})|(?:${exact}))` : `([\\w-]+\\.)*(${alts})`;
+  // 名單是空的就什麼都不放行（不能組出會命中任何網址的空樣式）。
+  if (!alts && !exact) return /(?!)/gi;
+  const host = !alts ? `(?:${exact})` : exact ? `(?:([\\w-]+\\.)*(${alts})|(?:${exact}))` : `([\\w-]+\\.)*(${alts})`;
   return new RegExp(`(?<!https?:\\/\\/[^\\s]*)(?<!(?<![\\w.@-])(?:[a-z0-9-]+\\.)+[a-z]{2,}\\/[^\\s<>"'）)]*)(?<![\\w.-])(?!(?:https?:\\/\\/)?[^\\s\\/?#]*@)(https?:\\/\\/)?${host}[^\\s，。）)」』]*`, "gi");
 }
 
-// 士軒 2026-11-13：自由工坊官網 aisns.evitina.tw（只加這一個完整主機名，不放行整個 evitina.tw）。
-DEFAULT_BENIGN_DOMAINS.push("aisns.evitina.tw");
-// 士軒 12/5「這是正常行為」（成員貼 Muse 註冊教學：muse.ai/join＋網頁代理站）：muse.ai 是 Meta 的 Muse 官方站（線上 12/5 03:09 讀到的標題是
-// 「Muse from Meta」），跟 meta.ai、openai.com、claude.ai 同一類。線上設定檔的 benignDomains 早就有它，程式內建清單沒有：
-// 沒有自訂清單時「muse.ai/join」會被當成不明短網址（網域短＋路徑短）強制判詐（線上 11/19 就發生過，通知被發話閘擋下）。補進內建清單。
-DEFAULT_BENIGN_DOMAINS.push("muse.ai");
-// 士軒 12/7「https://arena.ai/ 白名單」：AI 模型評比站（跟 openai.com、claude.ai 同一類）。線上 12/7 09:01 成員貼 arena.ai，
-// 主機打開被 Cloudflare 人機驗證擋住，守衛就發「請人工看」＋@管理員。主機設定檔有自訂 benignDomains（會蓋過這份內建清單），兩邊都要加。
-DEFAULT_BENIGN_DOMAINS.push("arena.ai");
-// 11/18 誤判修正（Grok Bot 核准）：PTT 股市文章站、技術筆記站，只加完整主機名（不加 life-os.work、不放行其他子網域）。
-DEFAULT_BENIGN_DOMAINS.push("pttstock.live", "dev.life-os.work");
 
 /** 正規化：全形轉半形；compact 另外去掉所有空白與看不見的字元。 */
 export function normalizeForRules(text) {
@@ -185,7 +181,7 @@ export function makeRuleScorer(benignDomains, { scamDomains, scamInviteTickets }
     let score = Math.max(0, scored.reduce((sum, rule) => sum + ruleScoreOf(rule), 0));
     const names = scored.map((rule) => rule.name);
     if (scamDomain && scamDomain.test(normal)) { score += 3; names.push("已知詐騙網域"); }
-    // 士軒 11/5 18:21：已確認詐騙社群邀請碼（本機 scamInviteTickets／scam-invites.json）→ 強特徵分數。
+    // 維護者 11/5 18:21：已確認詐騙社群邀請碼（本機 scamInviteTickets／scam-invites.json）→ 強特徵分數。
     if (inviteTickets.length && hasKnownScamInvite(normal, inviteTickets) && !names.includes(KNOWN_SCAM_INVITE)) {
       score += 6; names.push(KNOWN_SCAM_INVITE);
     }

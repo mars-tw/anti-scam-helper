@@ -1,4 +1,4 @@
-// 11/23 自動反思提案 1（Grok Bot 准離線寫，未部署）：psee.io（PicSee 另一網域）加入已知短網址清單。
+// 11/23 自動反思提案 1（審查者 准離線寫，未部署）：psee.io（PicSee 另一網域）加入已知短網址清單。
 // 走既有唯讀展開＋評分；不進 scamDomains、不改刪踢條件與門檻。
 // 對抗：psee.io 本身、子網域、相似網域（psee.io.evil…、xpsee.io、psee-io.com…）、全形點／全形字走既有正規化（和 pse.is 完全同一套結果）。
 // 全部假資料；展開用測試專用 fetch／DNS 模擬，不連外網。
@@ -159,7 +159,7 @@ test("展開失敗 → unreachable，不改寫、不加邀請", async () => {
   assert.deepEqual(out.extraNames, []);
 });
 
-test("踢人類別：展開成群邀＋換群字眼或冒名 → 既有「換群」類；提醒文不踢；上井 warnOnly 只通知", () => {
+test("踢人類別：展開成群邀＋換群字眼或冒名 → 既有「換群」類；提醒文不踢；範例 warnOnly 只通知", () => {
   assert.equal(kickCategory({ text: INVITE_TEXT, inviteExpanded: true }), KICK_FAKE_GROUP);
   assert.equal(kickCategory({ text: "https://fk9z.psee.io/FAKEab12", inviteExpanded: true, impersonating: "假管理員" }), KICK_FAKE_GROUP);
   assert.equal(kickCategory({ text: "https://fk9z.psee.io/FAKEab12", inviteExpanded: false }), undefined, "沒展開成邀請不屬於可踢類別");

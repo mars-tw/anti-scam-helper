@@ -1,4 +1,4 @@
-// 士軒 11/27 22:20「高知名度的不檔」整合測試：share.google 等轉址依落地判斷；鉅亨網等知名站不擋；頁內 LINE 邀請仍檢查。
+// 維護者 11/27 22:20「高知名度的不檔」整合測試：share.google 等轉址依落地判斷；鉅亨網等知名站不擋；頁內 LINE 邀請仍檢查。
 // 全假資料、loopback 假 LINE／LLM、mock 展開，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -121,8 +121,8 @@ const EXTRA = ['cW', 'cL', 'cX', 'cM'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
   shortUrlLineOa: { kickChats: ['cA'] },
-  protectedNames: ['Hao'],
-  protectedIds: [{ name: 'Hao', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao'],
+  protectedIds: [{ name: 'Tao', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cM: { mention: false } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB', 'cM'] },

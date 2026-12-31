@@ -5,7 +5,7 @@ import { CHAT_ID } from "../ws/requests.js";
 
 /**
  * Bot-only, read-only: one member's avatar id for the guard's @-mention pictures
- * (士軒 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」).
+ * (維護者 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」).
  * Held to the bot's `api.chats` scope; answers only `pictureId`, never names or other profile fields.
  */
 export type MemberPictureResult =

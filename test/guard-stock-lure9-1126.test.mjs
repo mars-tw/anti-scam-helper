@@ -1,4 +1,4 @@
-// 士軒 11/26 09:09／09:11／09:12：股票引流一律 9 分（分段貼、官方 LINE @ID 24 小時、只通知群 9.9 分標注）整合測試。全假資料（假 ID、假網域、假暱稱）、loopback 假 LINE／LLM，不連外網。
+// 維護者 11/26 09:09／09:11／09:12：股票引流一律 9 分（分段貼、官方 LINE @ID 24 小時、只通知群 9.9 分標注）整合測試。全假資料（假 ID、假網域、假暱稱）、loopback 假 LINE／LLM，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

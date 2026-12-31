@@ -10,7 +10,7 @@ import { makeRuleScorer, SHORTENERS } from "../guard/rules.mjs";
 import { outboundGate, dualScamNotifyReason } from "../guard/strong-gate.mjs";
 import { noticeConfirmation, unrecognizedReviewHead, CF_CHALLENGE_REVIEW_HEAD } from "../guard/notice-wording.mjs";
 
-const ADMINS = ["測試礦工挖挖-Ann", "測試生魚片小編A"];
+const ADMINS = ["測試礦工挖挖-Ann", "測試美食館小編A"];
 const GROUP_NICK = "測試礦工挖挖礦-Ann🌤️";   // 仿群名＋人名，沒有「管理員／小編」
 const FAKE_NOTICE = "【群組公告】本群即將關閉，請大家儘快加入新群";
 const ruleScore = makeRuleScorer();
@@ -55,7 +55,7 @@ test("D6 二次確認：雙模型 SCAM 才算已確認；一邊 UNSURE 不寫『
   assert.equal(noticeConfirmation({ verdict: "SCAM", review: "UNSURE", names: ["短網址導向群組邀請"] }, { kind: "suspect" }).confirmed, false);
 });
 
-// ── 12/2 誤判審查可修項 1（Grok Bot 裁定可寫）：is.gd／v.gd 被 CF 擋 → 官方查詢 API 取目的網址，查不到維持人工審核 ──
+// ── 12/2 誤判審查可修項 1（審查者 裁定可寫）：is.gd／v.gd 被 CF 擋 → 官方查詢 API 取目的網址，查不到維持人工審核 ──
 import { expandUrlSafe, shortenerLookupUrl, parseShortenerLookup } from "../guard/shop.mjs";
 const fakeResolve = async (host) => (/^(?:10\.|127\.)/.test(host) || host === "intra.test" ? [{ address: "10.0.0.5" }] : [{ address: "93.184.216.34" }]);
 const CF = () => new Response("<html><title>Just a moment...</title></html>", { status: 403, headers: { "content-type": "text/html", server: "cloudflare", "cf-ray": "x", "cf-mitigated": "challenge" } });

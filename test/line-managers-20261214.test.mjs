@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EvexLineProvider } from "../dist/line/provider.js";
 import { orderManagers, readManagers } from "../dist/line/members.js";
 
-// 士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」：LINE 社群的群主（ADMIN）與共同管理員（CO_ADMIN）名單。
+// 維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」：LINE 社群的群主（ADMIN）與共同管理員（CO_ADMIN）名單。
 // 只用假資料：這個檔案完全不會連到 LINE。
 const ME = `u${"0".repeat(32)}`;
 const SQUARE = `s${"1".repeat(32)}`;

@@ -1,4 +1,4 @@
-// 士軒 12/14「沒有踢人」回歸測試：礦工群 lure01 先貼盤勢引流文（規則 0 分、兩個模型都判詐騙），再貼短網址群邀請、別的社群 QR；
+// 維護者 12/14「沒有踢人」回歸測試：礦工群 lure01 先貼盤勢引流文（規則 0 分、兩個模型都判詐騙），再貼短網址群邀請、別的社群 QR；
 // 邀請頁看起來是一般群，踢、刪都被「一般群邀請」擋下，只發「請管理員確認」。
 //  (1) 同群同一人 30 分鐘內有別則被兩個模型都判詐騙 → 他之後貼的邀請不算一般群邀請（照原本刪、踢）。
 //  (2) 那段盤勢引流文本身（早盤／盤勢／操作方向＋跟著社團…連續五天收穫＋進社團）→ 9 分股票引流。
@@ -226,7 +226,7 @@ test('lure01 盤勢引流文在踢人群 → 9 分「股票推薦群」靜默踢
   assert.equal(r.sends.filter((f) => f.chatId === 'cA').length, 0, `踢人群靜默踢，不發通知：${JSON.stringify(r.sends)}`);
 });
 // ── (3) 通知：同一人（同社群所有子群）只提醒一次、踢人回應只發一次、沒權限只 @ 管理員一次、@ 發文帳號 ──
-// 士軒 12/14：「相同的群組子群如果有相同的就不再額外進行標註回應，只需要發布一次踢人回應就可以了，避免連續發文造成我的帳號連續回應被鎖」
+// 維護者 12/14：「相同的群組子群如果有相同的就不再額外進行標註回應，只需要發布一次踢人回應就可以了，避免連續發文造成我的帳號連續回應被鎖」
 //            「同一人連續張貼的詐騙，直接踢掉 只需進行一次提醒 不要連續貼，沒有管理員權限的需要標注管理員一次 不要連續發文，最好是連詐騙的id 也使用@標注該用戶」
 // cA2＝和 cA 同一個社群的子群（社群成員 ID 整個社群共用，測試用同一個 p 開頭 ID 表示同一人）；cB、cB2＝同一個社群裡本帳號不是管理員、不能刪的兩個子群（不在 SELF 歷史裡）。
 // 同一群連貼兩則「文字」原本就有 notifyOnce（同群同人文字類只發第一則）；這裡測它管不到的：先文字後 QR 圖、跨子群、踢過之後。
@@ -288,7 +288,7 @@ test('開關 mentionSender:false → 不 @ 發文帳號（管理員照 @）', as
   assert.ok(ids.includes('pAdm') && !ids.includes('p-nd'), JSON.stringify(sent));
   assert.doesNotMatch(sent.text, /請大家認明這個帳號/);
 });
-// ── 12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）──
+// ── 12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）──
 test('沒權限的群、管理員 3 位 → 3 位管理員＋發文帳號都 @（發文帳號不佔名額、不讓位）', async () => {
   const r = await ngo({ admins: ADMINS3, live: [by('b6', 'cB', 'ne', LUX)], phases: [{ until: (s) => sendsIn(s, 'cB').length >= 1, label: '通知' }] });
   const sent = sendsIn(r, 'cB')[0];
@@ -325,7 +325,7 @@ test('沒權限的群、冒充管理員的公告 → @ 管理員＋「@發文帳
   assert.equal(sent.text.slice(m.start, m.end), '@發文帳號');
   assert.ok(!sent.text.includes('管理員小周'), sent.text);
 });
-test('派網式設定（mention:false，士軒 10/19「通知不 @ 管理員」）照舊不 @ 管理員，但發文帳號照 @', async () => {
+test('交易群式設定（mention:false，維護者 10/19「通知不 @ 管理員」）照舊不 @ 管理員，但發文帳號照 @', async () => {
   const r = await ngo({ config: { groupPolicies: { cB: { mention: false } } }, live: [by('w1', 'cB', 'nw', LUX)], phases: [{ until: (s) => hasLog(s, 'notified', 'w1'), label: '通知' }] });
   const sent = sendsIn(r, 'cB')[0];
   assert.deepEqual((sent.mentions ?? []).map((m) => m.userId), ['p-nw'], JSON.stringify(sent));

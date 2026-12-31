@@ -330,7 +330,7 @@ test('e. UNKNOWN_TYPE：記 note-delete-unsupported、退回通知，之後另�
   assert.equal(r.deletes.length, 0);
 });
 
-// ── 11/28 11:16（Grok Bot 准，只修紀錄、不改動作）：noteAction 先定案實際動作再寫 log ──
+// ── 11/28 11:16（審查者 准，只修紀錄、不改動作）：noteAction 先定案實際動作再寫 log ──
 // 起因：11/28 10:46 Gemini 實際刪了記事本（送 note:delete、收到 note:deleted），note-deleted 卻記 noteAction=notify。
 const noteActions = (r, action) => r.logs.filter((x) => x.action === action).map((x) => x.noteAction);
 

@@ -2,7 +2,7 @@
 // A) 暗稱（尾端空白等）looksLike 群管 ＋短網址／記事本
 // B) 暱稱以 @／＠ 開頭且 looksLike 群管（訊息內「@群管」提問不算）
 // D) 同則群組邀請＋加好友
-// 三種群：踢人／非踢人／Hao0321 只警告；對抗：真群管本人、一般成員「@群管」提問；踢人分數不變。
+// 三種群：踢人／非踢人／Tao0456 只警告；對抗：真群管本人、一般成員「@群管」提問；踢人分數不變。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -26,7 +26,7 @@ const ruleScore = makeRuleScorer([]);
 const scopeThree = {
   excludeChats: ["cBear"],
   learnOnly: new Set(["cLearn"]),
-  warnOnly: new Set(["cWarn1", "cWarn2", "cWarn3"]), // Hao0321 類只警告
+  warnOnly: new Set(["cWarn1", "cWarn2", "cWarn3"]), // Tao0456 類只警告
 };
 
 const nick = (senderName, text, extra = {}) =>
@@ -84,14 +84,14 @@ test("1030 對抗：討論短網址風險／詢問語氣 → 不誤報 A", () =>
   assert.equal(nick(`${ADMIN} `, warn).includes(INTEL_DARK_NICK_SHORT), false);
 });
 
-test("1030：三種群（踢人／非踢人／Hao0321 只警告）皆只通知、不踢", () => {
+test("1030：三種群（踢人／非踢人／Tao0456 只警告）皆只通知、不踢", () => {
   const reasons = [INTEL_DARK_NICK_SHORT, INTEL_AT_ADMIN_NICK, INTEL_INVITE_AND_FRIEND];
   for (const r of reasons) {
     assert.equal(MINER_KICKABLE.has(r), false, r);
     assert.equal(minerAction({ perChatKick: true, reasons: [r], verdict: "SCAM", model: "claude", review: "SCAM" }), "notice", r);
     assert.equal(minerAction({ perChatKick: false, reasons: [r], verdict: "SCAM", model: "claude", review: "SCAM" }), "notice", r);
   }
-  // Hao0321 類 warnOnly：即使內容含群邀請，kickScope 也不踢
+  // Tao0456 類 warnOnly：即使內容含群邀請，kickScope 也不踢
   assert.equal(kickScopeDecision({ chatId: "cWarn1", scope: scopeThree, text: INVITE_FRIEND }).kick, false);
   assert.equal(kickScopeDecision({ chatId: "cWarn2", scope: scopeThree, text: SHORT }).kick, false);
   // 踢人群對「純 A／B 原因」不因本提案升級（本提案不進 kickCategory）
@@ -126,7 +126,7 @@ test("1030：normalizeNickKey 與暗稱對得上；noticeTips 有三條", () => 
   assert.equal(tips.length, 3);
 });
 
-test("1030：既有暱稱比對／Hao0321 警告規定未改動（kickScope warnOnly 仍不踢）", () => {
+test("1030：既有暱稱比對／Tao0456 警告規定未改動（kickScope warnOnly 仍不踢）", () => {
   const fakeGroup = "本群明天刪除，請加入新二群 https://line.me/ti/g2/AbCdEfGhIjK";
   assert.equal(kickScopeDecision({ chatId: "cWarn1", scope: scopeThree, text: fakeGroup }).kick, false);
   assert.equal(kickScopeDecision({ chatId: "cMain", scope: scopeThree, text: fakeGroup }).kick, true);

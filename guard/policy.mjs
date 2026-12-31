@@ -133,8 +133,8 @@ export function containsNameToken(haystack, needle) {
 export function looksLike(name, protectedName) {
   if (name.length < 2 || protectedName.length < 2) return false;
   if (name === protectedName) return true;
-  // 原名加料（「好鄰居社群 -Kevin 官方」）算冒名；截短的名字要占原名六成以上才算，
-  // 免得只叫「Kevin」的一般成員被誤踢。純英文名要求字界，避免 gemini 命中 mini。
+  // 原名加料（「好朋友社群 -Devin 官方」）算冒名；截短的名字要占原名六成以上才算，
+  // 免得只叫「Devin」的一般成員被誤踢。純英文名要求字界，避免 gemini 命中 mini。
   if (protectedName.length >= 4 && containsNameToken(name, protectedName)) return true;
   if (name.length >= 4 && containsNameToken(protectedName, name) && name.length >= protectedName.length * 0.6) return true;
   return protectedName.length >= 5 && editDistance(name, protectedName) <= 1;
@@ -606,7 +606,7 @@ export function decideChatKick({ score, strongScore = 6, verdict, model, review,
   // 展開失敗（呼叫端不會傳 expandedInvite）、覆核失敗／逾時／空白、覆核非 SCAM、第一層明確 OK → 不走這條。
   if (expandedInvite && ordinaryMember && review === "SCAM" && (verdict === "UNSURE" || verdict === "SCAM")) return "kick";
   if (!(score >= strongScore) || verdict !== "SCAM") return undefined;
-  // 12/4（士軒「修好能自動切換就好，額度是免費額度我不付錢補」）：不再寫死 Claude。
+  // 12/4（維護者「修好能自動切換就好，額度是免費額度我不付錢補」）：不再寫死 Claude。
   // 第一層是 Claude 或官方 GPT（強的第一層）→ 照原本 Claude 的條件：覆核 SCAM、沒回應照踢，OK／UNSURE 只通知。
   // 第一層落到 Grok／Meta → 要覆核由「不同家族」的模型明確判 SCAM 才踢；只剩同一家（例如全是 Meta）時只通知，不靠一家模型踢人。
   if (strongFirstLayer(model)) return review === "SCAM" || review === undefined || review === "UNAVAILABLE" ? "kick" : "notice";
@@ -630,7 +630,7 @@ export function errorCode(kind, detail) {
   if (/\bTIMEOUT\b/.test(d)) return "TIMEOUT";
   return `${String(kind ?? "unknown").toUpperCase()}_OTHER`;
 }
-/** 派網群紅包／QR 例外不適用：跟單、帶單搭配 QR（掃碼）或短網址。 */
+/** 交易群紅包／QR 例外不適用：跟單、帶單搭配 QR（掃碼）或短網址。 */
 export function redPacketExceptionBlocked(text, { shortener = /(?!)/, qr = false } = {}) {
   const t = String(text ?? "");
   if (!/跟單|帶單/.test(t)) return false;
@@ -646,7 +646,7 @@ export function isFlagEntry(entry, flagActions) {
 }
 
 // 看圖單一模型判 SCAM 的通知門檻（維護者 10/25；10/31 收緊）：圖片理由／QR 裡沒有具體連結訊號（具體網域、https、短網址服務、群組邀請、QR、LINE ID／加好友），
-// 又沒有覆核模型確認 SCAM → 只記錄、不在群內通知。按鈕字樣、「連結」「網址」「縮網址」「短網址」這種泛稱不算連結（10/30 Pan：附可疑網址；10/31 Codex：附外部短網址引流，皆無具體網域卻被略過覆核）。
+// 又沒有覆核模型確認 SCAM → 只記錄、不在群內通知。按鈕字樣、「連結」「網址」「縮網址」「短網址」這種泛稱不算連結（10/30 Dan：附可疑網址；10/31 Codex：附外部短網址引流，皆無具體網域卻被略過覆核）。
 const VISION_LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|cc|me|tw|xyz|top|vip|app|link|ly|gl|gd|to|co|info|shop|site|online)\b|QR|二維碼|條碼|掃碼|掃描|LINE\s*ID|ID\s*[:：]|加.{0,4}(LINE|line|賴|好友|群)|line\.me|群組?邀請|邀請連結|邀請碼|Telegram|t\.me|WhatsApp/i;
 export function visionHasLink(reason, { qr = false } = {}) {
   return qr === true || VISION_LINK.test(String(reason ?? ""));

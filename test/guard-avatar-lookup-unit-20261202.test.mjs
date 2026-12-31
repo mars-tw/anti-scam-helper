@@ -1,4 +1,4 @@
-// 12/2 20:08 @ 頭貼即時查（士軒「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）：純函式測試，不連網。
+// 12/2 20:08 @ 頭貼即時查（維護者「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）：純函式測試，不連網。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';

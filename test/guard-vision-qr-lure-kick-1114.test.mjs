@@ -1,4 +1,4 @@
-// 士軒 11/14 11:45–11:50 規則測試：看圖引流／QR 判詐騙 → 刪文踢人，同人只標注一次、其餘靜默刪（全假資料）。
+// 維護者 11/14 11:45–11:50 規則測試：看圖引流／QR 判詐騙 → 刪文踢人，同人只標注一次、其餘靜默刪（全假資料）。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import test from "node:test";
 import { deflateSync } from "node:zlib";
 import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from "./hao-fixture.mjs";
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from "./tao-fixture.mjs";
 import { exchangeImageNoLink } from "../guard/exchange-nolink.mjs";
 import { LureSenderState, VISION_DAYTRADE_LURE, VISION_GENERAL_LURE, VISION_HASHRATE_LURE, generalLureSignal, lureGateAllows, lureWindowMs, visionLureDecision, visionLureKind, visionLureTopic } from "../guard/lure-kick.mjs";
 
@@ -202,7 +202,7 @@ test("單元：LureSenderState 到期與上限淘汰", () => {
 
 test("單元：exchangeImageNoLink 對 R1 理由回 false，普通交易所截圖仍 true", () => {
   for (const r of ["圖中招人加「當沖群」，宣傳高獲利並要新手跟單", "招人加當沖群、跟單，宣稱單日獲利近20萬", "圖中邀請加入當沖群、宣稱新手可跟單並展示單日獲利12.25萬美元"]) assert.equal(exchangeImageNoLink(r), false, r);
-  assert.equal(exchangeImageNoLink("派網交易所截圖，顯示網格機器人獲利 +500 USDT"), true);
+  assert.equal(exchangeImageNoLink("Pionex交易所截圖，顯示網格機器人獲利 +500 USDT"), true);
 });
 
 // ───────── 2. 漏刪根因回歸 ─────────
@@ -218,9 +218,9 @@ for (const [name, answer] of [["U1 SCAM_WEAK 類當沖招人", U1], ["U2", U2], 
   });
 }
 
-test("根因回歸 STARLANG（Hao 類群、一般引流）：只刪不踢、1 則標注", async () => {
-  const hao = HAO_NO_AUTO_KICK[0].chatId;
-  const r = await runGuard({ kickMode: "notify", groupPolicies: haoPolicies(), notify: { enabled: true, chats: [hao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: hao })], { ...lureOpts(STAR), channels: [{ channelId: hao, name: "社群H", kind: "square" }], history: adminHist(hao) });
+test("根因回歸 STARLANG（Tao 類群、一般引流）：只刪不踢、1 則標注", async () => {
+  const tao = TAO_NO_AUTO_KICK[0].chatId;
+  const r = await runGuard({ kickMode: "notify", groupPolicies: taoPolicies(), notify: { enabled: true, chats: [tao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: tao })], { ...lureOpts(STAR), channels: [{ channelId: tao, name: "社群H", kind: "square" }], history: adminHist(tao) });
   assert.equal(r.removes.length, 0);
   assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1"]);
   assert.equal(r.sends.length, 1);
@@ -288,9 +288,9 @@ test("踢人失敗 NO_PERMISSION：不重試、1 則 failed、靜默刪一次", 
   assert.ok(acts(r, "lure-kick-failed-delete").length >= 1);
 });
 
-test("Hao 類群（有權限）：0 踢、刪一次、1 則標注；同人第二則靜默刪", async () => {
-  const hao = HAO_NO_AUTO_KICK[1].chatId;
-  const r = await runGuard({ kickMode: "notify", groupPolicies: haoPolicies(), notify: { enabled: true, chats: [hao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: hao }), text({ channelId: hao, messageId: "t2", at: 2000 })], { ...lureOpts(HASH), channels: [{ channelId: hao, name: "社群H", kind: "square" }], history: adminHist(hao), waitMs: 4000 });
+test("Tao 類群（有權限）：0 踢、刪一次、1 則標注；同人第二則靜默刪", async () => {
+  const tao = TAO_NO_AUTO_KICK[1].chatId;
+  const r = await runGuard({ kickMode: "notify", groupPolicies: taoPolicies(), notify: { enabled: true, chats: [tao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: tao }), text({ channelId: tao, messageId: "t2", at: 2000 })], { ...lureOpts(HASH), channels: [{ channelId: tao, name: "社群H", kind: "square" }], history: adminHist(tao), waitMs: 4000 });
   assert.equal(r.removes.length, 0);
   assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1", "t2"]);
   assert.equal(r.sends.length, 1);
@@ -368,7 +368,7 @@ test("lureKick.enabled=false：看圖回原流程不踢；QR 照 11/7 只刪不�
   assert.deepEqual(q.deletes.map((f) => f.messageId), ["m1"]);
 });
 
-// ───────── 11. R7 冷卻後補刪／未處置 SCAM 圖紀錄（反詐 11/14 提案；士軒 11/14 11:53「漏刪的原因要學習」）─────────
+// ───────── 11. R7 冷卻後補刪／未處置 SCAM 圖紀錄（反詐 11/14 提案；維護者 11/14 11:53「漏刪的原因要學習」）─────────
 const RESTRICTED = { type: "error", code: "MESSAGE_DELETE_FAILED", detail: "ACCOUNT_RESTRICTED" };
 const cooldownLive = () => [image({ messageId: "m0", channelId: "cB", senderId: "pFirst" }), image({ messageId: "m1", at: 1000 }), text({ messageId: "t2", at: 1500 })];
 const countDeletes = (r, id) => r.deletes.filter((f) => f.messageId === id).length;

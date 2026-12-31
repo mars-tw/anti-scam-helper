@@ -9,7 +9,7 @@ import { SummaryState, buildTranscript, chunkLines, estimateCost, estimateTokens
 const NOW = Date.parse("2026-10-19T00:30:00Z"); // 台北 08:30
 
 test("/ai整理 指令：半形／全形斜線、空白、時間範圍；其他文字不算", () => {
-  // 士軒 11/4：預設與上限皆最近 7 天（不再「全部能拿到多少算多少」／90 天）。
+  // 維護者 11/4：預設與上限皆最近 7 天（不再「全部能拿到多少算多少」／90 天）。
   assert.deepEqual(parseSummaryCommand("/ai整理", NOW), { since: NOW - 7 * 86_400_000, label: "最近 7 天" });
   assert.ok(parseSummaryCommand("／AI整理", NOW));
   assert.ok(parseSummaryCommand(" / ai 整理 全部", NOW));

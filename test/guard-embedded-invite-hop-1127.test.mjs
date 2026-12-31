@@ -1,4 +1,4 @@
-// 士軒 11/27 12:14「正常網站裡面有 line 連結也要主動展開去看是不是白名單」回歸＋對抗（先寫測試再改程式）。
+// 維護者 11/27 12:14「正常網站裡面有 line 連結也要主動展開去看是不是白名單」回歸＋對抗（先寫測試再改程式）。
 // 全假資料（假 ID、假邀請碼）、loopback 假 LINE／LLM、mock 展開，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -116,7 +116,7 @@ const CHATS = ['cA', 'cN', 'cH'];
 const cfg = (extra = {}) => ({
   kickMode: 'notify', impersonation: { kick: false, kickWithInvite: false },
   shortUrlGroupInvite: { kickChats: ['cA'] }, scamLink: { deleteOnConfirmed: true }, unrecognizedLink: { enabled: true },
-  protectedNames: ['Hao0321'], protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'], protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' } },
   notify: { enabled: true, chats: CHATS, admins: Object.fromEntries(CHATS.map((c) => [c, ADMINS])), cooldownSeconds: 0, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 },
   ...extra,

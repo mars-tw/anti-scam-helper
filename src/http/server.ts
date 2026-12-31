@@ -140,10 +140,10 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
   }
 
   /**
-   * Bot-only image upload (士軒 11/27 12:11「讓他可以傳圖」).
+   * Bot-only image upload (維護者 11/27 12:11「讓他可以傳圖」).
    * Does not use the browser cookie or /media/upload; same bearer token as /api/ws, no Origin, loopback only.
    * Images (PNG/JPEG/GIF) and, since 12/2, videos (MP4/MOV), always sniffed from the bytes
-   * (士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」). The declared type only picks the size budget,
+   * (維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」). The declared type only picks the size budget,
    * same as the page upload: video/* gets uploadVideoMaxBytes, anything else uploadMaxBytes; a picture over the image budget is refused.
    */
   async function handleBotUpload(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -203,7 +203,7 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
 
   /**
    * Bot-only `POST /api/member/picture` with a small JSON body `{ chatId, memberId }` (ids never go in the URL):
-   * the member's avatar id right now (士軒 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼」). Same gate as the bot upload
+   * the member's avatar id right now (維護者 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼」). Same gate as the bot upload
    * (API on, bearer, no Origin, loopback). Answers `{ pictureId }` (absent when the member has none) or `{ code }`.
    */
   async function handleMemberPicture(request: IncomingMessage, response: ServerResponse): Promise<void> {

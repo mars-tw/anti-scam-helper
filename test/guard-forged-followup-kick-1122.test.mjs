@@ -1,4 +1,4 @@
-// 11/22 士軒 18:03–18:10：礦工群冒名刪後再貼連結／QR 可踢；三機器人 ID 與活躍度達標不踢；改暱稱成名單名字仍踢。
+// 11/22 維護者 18:03–18:10：礦工群冒名刪後再貼連結／QR 可踢；三機器人 ID 與活躍度達標不踢；改暱稱成名單名字仍踢。
 // 假資料、假 LLM、假 WS，不連外網、不打付費 API。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
 import { makeEnforcementGate } from "../guard/enforcement-gate.mjs";
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from "./hao-fixture.mjs";
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from "./tao-fixture.mjs";
 import { kickScopeDecision, KICK_FORGED_FOLLOWUP } from "../guard/kick-scope.mjs";
 import {
   followupKickActivityExempt,
@@ -25,8 +25,8 @@ import { makeForgedFollowupLedger, forgedNameFollowupDecision } from "../guard/f
 
 const INVITE = "https://line.me/ti/g2/FakeFollowupToken1122";
 const SHORT = "https://bit.ly/FollowupZz9";
-const HAO = HAO_NO_AUTO_KICK[0].chatId;
-const NEVER_NAMES = ["好春", "好冷", "星語"];
+const TAO = TAO_NO_AUTO_KICK[0].chatId;
+const NEVER_NAMES = ["好春", "好夏", "月語"];
 
 const noon = (day) => taipeiNoonMs(day);
 const now0 = noon("2026-11-22");
@@ -83,7 +83,7 @@ test("名單：非陣列的 kickChats 全不當；never user 只比 ID；名字�
   assert.equal(forgedFollowupNeverUser("pBotQiu", ["pBotQiu", "pBotLeng"]), true);
   assert.equal(forgedFollowupNeverUser("pFake", ["pBotQiu"]), false);
   assert.equal(forgedFollowupNeverNameHit("好春", NEVER_NAMES), true);
-  assert.equal(forgedFollowupNeverNameHit("星語", NEVER_NAMES), true);
+  assert.equal(forgedFollowupNeverNameHit("月語", NEVER_NAMES), true);
   // 名字命中 ≠ 豁免：本函式只回 boolean，呼叫端不可只靠它擋踢
   assert.equal(forgedFollowupNeverUser("pImpersonator", ["pBotQiu"]), false);
 });
@@ -165,7 +165,7 @@ async function runGuard({ live = [], config: extra = {}, waitMs = 8000, gapMs = 
   const frames = [];
   let seq = 0;
   let liveSent = false;
-  const channelSet = new Set(["cMiner", "cOther", "cA", HAO, ...live.map((m) => m.channelId)]);
+  const channelSet = new Set(["cMiner", "cOther", "cA", TAO, ...live.map((m) => m.channelId)]);
   wss.on("connection", (socket) => {
     socket.send(JSON.stringify({ type: "auth:ready", profile: { userId: "uMe", displayName: "bot" } }));
     socket.send(JSON.stringify({ type: "channels", channels: [...channelSet].map((channelId) => ({ channelId, name: `社群${channelId.slice(0, 4)}`, kind: "square" })) }));
@@ -216,9 +216,9 @@ async function runGuard({ live = [], config: extra = {}, waitMs = 8000, gapMs = 
     ...extra,
   };
   if (extra.forgedNameDelete) config.forgedNameDelete = { followupKickChats: ["cMiner"], ...extra.forgedNameDelete };
-  config.groupPolicies = haoPolicies(config.groupPolicies); // 線上 Hao 三群由 config autoKick=false 指定（真實 ID 不放 git）
+  config.groupPolicies = taoPolicies(config.groupPolicies); // 線上 Tao 三群由 config autoKick=false 指定（真實 ID 不放 git）
   const cfgPath = join(dir, "guard.config.json");
-  config.highRisk9 = { impersonationNarrowScope: false, ...(config.highRisk9 ?? {}) }; // 12:07 收窄版（Grok Bot 13:35 也套到 forged-name-delete）預設開；本檔驗的是舊的偽造名刪文規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs F 段）
+  config.highRisk9 = { impersonationNarrowScope: false, ...(config.highRisk9 ?? {}) }; // 12:07 收窄版（審查者 13:35 也套到 forged-name-delete）預設開；本檔驗的是舊的偽造名刪文規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs F 段）
   writeFileSync(cfgPath, JSON.stringify(config));
   const child = spawn(process.execPath, ["--import", NET_MOCK, "guard/guard.mjs", cfgPath], {
     cwd: ROOT,
@@ -351,16 +351,16 @@ test("E5 真管理員／白名單不踢", async () => {
   assert.equal(deleteIds(wl).includes("m1"), false);
 });
 
-test("E6 Hao 群即使在名單也不踢；GUARD_NO_KICK_CHATS 不踢", async () => {
-  const hao = await runGuard({
-    config: { forgedNameDelete: { followupKickChats: ["cMiner", HAO] } },
+test("E6 Tao 群即使在名單也不踢；GUARD_NO_KICK_CHATS 不踢", async () => {
+  const tao = await runGuard({
+    config: { forgedNameDelete: { followupKickChats: ["cMiner", TAO] } },
     live: [
-      msg("m1", { channelId: HAO, text: `來 ${INVITE}` }),
-      msg("m2", { channelId: HAO, text: `再來 ${INVITE}` }),
+      msg("m1", { channelId: TAO, text: `來 ${INVITE}` }),
+      msg("m2", { channelId: TAO, text: `再來 ${INVITE}` }),
     ],
     waitMs: 9000,
   });
-  assert.equal(hao.removes.length, 0);
+  assert.equal(tao.removes.length, 0);
 
   const flag = await runGuard({
     chatsFile: "cMiner\n",
@@ -484,7 +484,7 @@ test("E12 剛進群低活躍、灌水一兩則：仍踢", async () => {
   assert.ok(removeIds(flood).includes("m2"));
 });
 
-test("E13 冒名者改暱稱成好春／好冷／星語，ID 不在永不踢名單：仍踢", async () => {
+test("E13 冒名者改暱稱成好春／好夏／月語，ID 不在永不踢名單：仍踢", async () => {
   const r = await runGuard({
     config: { forgedNameDelete: { followupKickChats: ["cMiner"], followupKickNeverNames: NEVER_NAMES, followupKickNeverUserIds: ["pBotQiu"] } },
     live: [

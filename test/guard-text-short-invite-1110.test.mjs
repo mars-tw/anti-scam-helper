@@ -1,4 +1,4 @@
-// 士軒 11/10 17:18：「文字短網址展開是詐騙群邀請也要刪文＋標注，不踢」。
+// 維護者 11/10 17:18：「文字短網址展開是詐騙群邀請也要刪文＋標注，不踢」。
 // 文字帶短網址、展開為別群／社群 LINE 邀請、覆核 SCAM → deleteOnly（刪文＋標注、不踢）。資料全為假資料。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 import { shortInviteUrls, textShortInviteDecision } from '../guard/text-short-invite.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -322,14 +322,14 @@ test('E13 對抗：同一則（同 messageId）重複送達 → 只刪一次、�
 });
 test('E14 每則都標（6f50b0f）：同人兩則新訊息都刪都標、不踢', async () => {
   const text = `${DAYTRADE} reurl.cc/FakeOther1`;
-  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
   const r = await runGuard({ invites: OTHER, live: [msg('m1', { text }), msg('m2', { text })], waitMs: 7000, config: { notifyOnce: { enabled: false } } });
   assert.deepEqual(r.deletes.map((f) => f.messageId).sort(), ['m1', 'm2']);
   assert.ok(markedTimes(r, 'm1') >= 1 && markedTimes(r, 'm2') >= 1);
   assert.equal(r.removes.length, 0);
 });
 
-test('E14b 同人兩則新訊息（Grok Bot 11/15 08:30 裁決，notifyOnce 預設開）：兩則都刪、只標第一則、第二則靜默刪、不踢', async () => {
+test('E14b 同人兩則新訊息（審查者 11/15 08:30 裁決，notifyOnce 預設開）：兩則都刪、只標第一則、第二則靜默刪、不踢', async () => {
   const text = `${DAYTRADE} reurl.cc/FakeOther1`;
   const r = await runGuard({ invites: OTHER, live: [msg('m1', { text }), msg('m2', { text })], waitMs: 7000 });
   assert.deepEqual(r.deletes.map((f) => f.messageId).sort(), ['m1', 'm2']);

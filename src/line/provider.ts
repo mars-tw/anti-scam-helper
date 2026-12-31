@@ -114,7 +114,7 @@ export interface LineProvider {
    */
   chatManagers?(chatId: string): Promise<ChatManager[]>;
   /**
-   * Read-only: one member's avatar id right now (士軒 12/2 20:08「改成 @ 誰都能馬上抓到頭貼」). OpenChat members are
+   * Read-only: one member's avatar id right now (維護者 12/2 20:08「改成 @ 誰都能馬上抓到頭貼」). OpenChat members are
    * looked up with getSquareMember and must belong to this chat's community; group members with getContactsV2.
    * `undefined`: LINE does not know the member (or not in this community); `{}`: known, no picture. Throws when LINE fails.
    */
@@ -597,7 +597,7 @@ export class EvexLineProvider implements LineProvider {
 
   /**
    * Read-only: this OpenChat community's managers, the owner (ADMIN) and co-admins (CO_ADMIN) that LINE marks with a
-   * crown and lists first in its @ picker (士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」). searchSquareMembers
+   * crown and lists first in its @ picker (維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」). searchSquareMembers
    * filtered by role, JOINED only, owner first, at most MANAGERS_MAX. Cached 30 minutes per community, one lookup at a
    * time per community; a failure is not cached.
    */

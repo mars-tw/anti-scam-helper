@@ -1,4 +1,4 @@
-// 士軒 11/27 07:25（Grok Bot 轉）原話：1)「冒充管理員的人，聊天訊息也刪，但不踢」 2)「applealmond.com 和 mobileai.net 列為安全網站」整合測試。
+// 維護者 11/27 07:25（審查者 轉）原話：1)「冒充管理員的人，聊天訊息也刪，但不踢」 2)「applealmond.com 和 mobileai.net 列為安全網站」整合測試。
 // 全假資料（假 ID、假暱稱、假網域 .example.test；兩個放行主機只在 mock 裡回 Cloudflare 挑戰頁）、loopback 假 LINE／LLM、curl 備援關閉，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const NET_MOCK = new URL('./fixtures/net-mock-hao-v2-benign-1127.mjs', import.meta.url).href;
+const NET_MOCK = new URL('./fixtures/net-mock-tao-v2-benign-1127.mjs', import.meta.url).href;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const msg = (messageId, fields = {}) => ({ messageId, channelId: 'cA', senderId: 'pRegular', senderName: '一般成員', contentType: 'NONE', channelKind: 'square', createdAt: Date.now(), ...fields });
 const hasLog = (r, action, id) => r.logs.some((x) => x.action === action && (id === undefined || x.messageId === id));
@@ -22,7 +22,7 @@ function logsAt(dir) {
   return readdirSync(dir).filter((x) => /^guard-.*\.jsonl$/.test(x)).flatMap((x) => readFileSync(join(dir, x), 'utf8').split('\n').filter(Boolean).flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } }));
 }
 async function runGuard(opts = {}) {
-  const dir = mkdtempSync(join(ROOT, '.hao-v2-benign-1127-'));
+  const dir = mkdtempSync(join(ROOT, '.tao-v2-benign-1127-'));
   const logDir = join(dir, 'logs'); mkdirSync(logDir);
   const frames = [], timers = new Set();
   let socket, child, output = '', sequence = 0, barrier = 0, active = 0, lastActivity = Date.now();
@@ -118,14 +118,14 @@ async function runGuard(opts = {}) {
 
 
 // ── 假資料 ──
-// cA＝踢人群（groupPolicies kickMode=kick）；cH＝Hao 型只通知群（全域 notify、本帳號有刪除權限）；cK＝踢人群但列在 Hao 禁踢檔（no-kick-chats）；
-// cB＝本帳號沒刪除權限（noDeleteChats）；cW＝warnOnly（上井型）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// cA＝踢人群（groupPolicies kickMode=kick）；cH＝Tao 型只通知群（全域 notify、本帳號有刪除權限）；cK＝踢人群但列在 Tao 禁踢檔（no-kick-chats）；
+// cB＝本帳號沒刪除權限（noDeleteChats）；cW＝warnOnly（範例型）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cK', 'cW', 'cL', 'cX'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
-const HAO = { senderId: 'pHaoReal', senderName: 'Hao0321', senderRole: 'admin' };
+const TAO = { senderId: 'pTaoReal', senderName: 'Tao0456', senderRole: 'admin' };
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
   groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true } },
   kickScope: { excludeChats: ['cX'] },
@@ -143,11 +143,11 @@ const sendsWith = (r, chatId, s) => r.sends.filter((f) => f.chatId === chatId &&
 const deleted = (r, id) => r.deletes.filter((f) => f.messageId === id);
 const deletedDone = (...ids) => (s) => ids.every((id) => s.logs.some((x) => /^high-risk9-impersonation-(deleted|delete-failed)$/.test(x.action) && x.messageId === id));
 const LINK = '大家看這篇 https://news.example.test/n';
-// 11/27 04:08 那型：「名字＋符號尾碼」仿冒 Hao（classifyProtectedName＝similar）＋引流訊號（外部連結）。
-const FAKE = { senderId: 'pFakeHaoV2', senderName: 'Hao0321c%' };
+// 11/27 04:08 那型：「名字＋符號尾碼」仿冒 Tao（classifyProtectedName＝similar）＋引流訊號（外部連結）。
+const FAKE = { senderId: 'pFakeTaoV2', senderName: 'Tao0456c%' };
 
 // ── A. 冒充管理員：聊天訊息也刪，但不踢 ──
-test('Hao 型只通知群：名字＋符號尾碼冒充 Hao＋連結 → 先發 9.9 分冒充管理員通知，再刪這則；不踢', async () => {
+test('Tao 型只通知群：名字＋符號尾碼冒充 Tao＋連結 → 先發 9.9 分冒充管理員通知，再刪這則；不踢', async () => {
   const r = await go([msg('v1', { channelId: 'cH', ...FAKE, text: LINK })], { done: deletedDone('v1') });
   assert.equal(r.removes.length, 0, `不准踢：${JSON.stringify(r.removes)}`);
   assert.equal(deleted(r, 'v1').length, 1, JSON.stringify(r.deletes));
@@ -171,11 +171,11 @@ test('同一冒名者連發兩則（同群）→ 兩則都刪；9.9 分只標一
   assert.equal(sendsWith(r, 'cH', '9.9').length, 1, JSON.stringify(r.sends));
   assert.ok(r.logs.some((x) => x.action === 'notify-once-suppressed' && x.messageId === 'v2b'), 'notify-once 要擋第二則的標注');
 });
-test('零寬字元偽造名（forged）在 Hao 型群 → 刪、不踢', async () => {
-  const r = await go([msg('v3', { channelId: 'cH', senderId: 'pFakeHaoZw', senderName: 'Ha\u200bo0321', text: '大家好，今天有新消息' })], { done: deletedDone('v3') });
+test('零寬字元偽造名（forged）在 Tao 型群 → 刪、不踢', async () => {
+  const r = await go([msg('v3', { channelId: 'cH', senderId: 'pFakeTaoZw', senderName: 'Ta\u200bo0456', text: '大家好，今天有新消息' })], { done: deletedDone('v3') });
   assert.equal(r.removes.length, 0); assert.equal(deleted(r, 'v3').length, 1);
 });
-test('踢人群但在 Hao 禁踢檔（no-kick-chats）→ 踢人被擋、通知照舊，聊天訊息照刪', async () => {
+test('踢人群但在 Tao 禁踢檔（no-kick-chats）→ 踢人被擋、通知照舊，聊天訊息照刪', async () => {
   const r = await go([msg('v4', { channelId: 'cK', ...FAKE, text: LINK })], { done: deletedDone('v4') });
   assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
   assert.ok(r.logs.some((x) => x.action === 'high-risk9-kick-blocked' && x.reason === 'no-kick-chats' && x.messageId === 'v4'));
@@ -188,34 +188,34 @@ test('踢人群但在 Hao 禁踢檔（no-kick-chats）→ 踢人被擋、通知�
 // ── 對抗：照舊不刪 ──
 const settle = async (live, opts) => go(live, opts);
 const nothingFor = (r, id) => { assert.equal(deleted(r, id).length, 0, JSON.stringify(r.deletes)); assert.equal(r.removes.length, 0, JSON.stringify(r.removes)); assert.ok(!r.logs.some((x) => x.action === 'high-risk9-impersonation-deleted' && x.messageId === id)); };
-test('真 Hao 本人（ID 相同）貼連結 → 不刪不踢', async () => {
-  const r = await settle([msg('n1', { channelId: 'cH', ...HAO, text: LINK })]);
+test('真 Tao 本人（ID 相同）貼連結 → 不刪不踢', async () => {
+  const r = await settle([msg('n1', { channelId: 'cH', ...TAO, text: LINK })]);
   nothingFor(r, 'n1'); assert.ok(!r.logs.some((x) => x.action === 'high-risk9-impersonation' && x.messageId === 'n1'));
 });
-test('真 Hao 本人在 notify.admins 名單、沒帶 senderRole → 一樣不刪', async () => {
-  const r = await settle([msg('n1b', { channelId: 'cH', senderId: 'pHaoReal', senderName: 'Hao0321', text: LINK })]);
+test('真 Tao 本人在 notify.admins 名單、沒帶 senderRole → 一樣不刪', async () => {
+  const r = await settle([msg('n1b', { channelId: 'cH', senderId: 'pTaoReal', senderName: 'Tao0456', text: LINK })]);
   nothingFor(r, 'n1b');
 });
-test('白名單 ID、暱稱像 Hao＋連結 → 不刪', async () => {
-  const r = await settle([msg('n2', { channelId: 'cH', senderId: 'pWhite', senderName: 'Hao0321c%', text: LINK })]);
+test('白名單 ID、暱稱像 Tao＋連結 → 不刪', async () => {
+  const r = await settle([msg('n2', { channelId: 'cH', senderId: 'pWhite', senderName: 'Tao0456c%', text: LINK })]);
   nothingFor(r, 'n2');
 });
 test('名字相近但沒有引流（防管理員換新 ID）→ 只記錄暫緩，不刪', async () => {
   const r = await settle([
-    msg('n3', { channelId: 'cH', senderId: 'pHaoNewId', senderName: 'Hao0321', text: '大家早安' }),
-    msg('n3b', { channelId: 'cH', senderId: 'pHao0322', senderName: 'Hao0322', text: '今天天氣不錯' }),
+    msg('n3', { channelId: 'cH', senderId: 'pTaoNewId', senderName: 'Tao0456', text: '大家早安' }),
+    msg('n3b', { channelId: 'cH', senderId: 'pTao0452', senderName: 'Tao0452', text: '今天天氣不錯' }),
   ]);
   nothingFor(r, 'n3'); nothingFor(r, 'n3b');
   assert.ok(r.logs.some((x) => x.action === 'high-risk9-impersonation-hold' && x.messageId === 'n3'));
 });
-test('名字有 Hao 但不是冒名（Haoran／小Hao）貼一般連結 → 不刪', async () => {
+test('名字有 Tao 但不是冒名（Taoran／小Tao）貼一般連結 → 不刪', async () => {
   const r = await settle([
-    msg('n4', { channelId: 'cH', senderId: 'pHaoran', senderName: 'Haoran', text: LINK }),
-    msg('n4b', { channelId: 'cH', senderId: 'pXiaoHao', senderName: '小Hao', text: LINK }),
+    msg('n4', { channelId: 'cH', senderId: 'pTaoran', senderName: 'Taoran', text: LINK }),
+    msg('n4b', { channelId: 'cH', senderId: 'pXiaoTao', senderName: '小Tao', text: LINK }),
   ]);
   nothingFor(r, 'n4'); nothingFor(r, 'n4b');
 });
-test('上井型 warnOnly 群冒名＋連結 → 不刪不踢（通知照舊）', async () => {
+test('範例型 warnOnly 群冒名＋連結 → 不刪不踢（通知照舊）', async () => {
   const r = await settle([msg('n5', { channelId: 'cW', ...FAKE, text: LINK })], { done: (s) => sendsWith(s, 'cW', '9.9').length > 0 });
   nothingFor(r, 'n5');
   assert.equal(r.deletes.length, 0);
@@ -249,7 +249,7 @@ test('一般成員一般名字貼一般連結 → 不刪（不是冒名）', asy
   nothingFor(r, 'n10');
 });
 
-// ── B. applealmond.com、mobileai.net 列為安全網站（只放完整主機名；Grok Bot 11/27 08:03 另加 www. 兩個）──
+// ── B. applealmond.com、mobileai.net 列為安全網站（只放完整主機名；審查者 11/27 08:03 另加 www. 兩個）──
 // 36afff2：cf-challenge 群內用語改「請人工看」，並去掉 @ 後重複的「請人工審核」。這裡兩種都算人工審核通知。
 const reviewSends = (r, chatId) => r.sends.filter((f) => f.chatId === chatId && /人工審核|請人工看/.test(String(f.text)));
 for (const [id, url] of [['b1', 'https://applealmond.com/2026/11/26/post'], ['b2', 'https://mobileai.net/archives/123'], ['b3', 'applealmond.com/x'], ['b4', 'https://www.applealmond.com/2026/11/26/post'], ['b5', 'https://www.mobileai.net/archives/123'], ['b6', 'www.applealmond.com/x']]) {

@@ -1,4 +1,4 @@
-// 網路模擬（僅供測試，資料全為假）：11/27 士軒 12:14「正常網站裡面有 line 連結也要主動展開」。
+// 網路模擬（僅供測試，資料全為假）：11/27 維護者 12:14「正常網站裡面有 line 連結也要主動展開」。
 // 沿用 net-mock-nonscam-invite-1127（假 DNS、假邀請頁），另加 applealmond／mobileai 與一般站頁內 LINE 連結。禁止真實外網。
 import './net-mock-nonscam-invite-1127.mjs';
 const before = globalThis.fetch;

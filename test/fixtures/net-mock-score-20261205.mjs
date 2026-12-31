@@ -1,4 +1,4 @@
-// 12/5 網路模擬（僅供測試，資料全為假）：士軒「長文案沒有連結，也沒有引流為什麼被標示可疑，假精品 色情假群為什麼詐騙評分這麼低」。
+// 12/5 網路模擬（僅供測試，資料全為假）：維護者「長文案沒有連結，也沒有引流為什麼被標示可疑，假精品 色情假群為什麼詐騙評分這麼低」。
 // 假網域（.example.test）、假頁面；禁止真實外網。沒列在 PAGES 的網域一律連不上（模擬連結打不開）。
 import dns from 'node:dns/promises';
 import net from 'node:net';
@@ -20,10 +20,10 @@ export const PAGES = {
   'parked.example.test': () => page('<title></title>', '<p>This account has been suspended. Contact your hosting provider for more information.</p>'),
   // 色情假群：轉址站 302 到 LINE 社群邀請。
   'jump.example.test': () => new Response('', { status: 302, headers: { location: 'https://line.me/ti/g2/FakeTicketPorn20261205' } }),
-  // 士軒 12/5「這是正常行為」那則：AI 工具官方註冊頁＋網頁代理站（線上 12/5 03:09 讀到的標題是「Muse from Meta」）。
+  // 維護者 12/5「這是正常行為」那則：AI 工具官方註冊頁＋網頁代理站（線上 12/5 03:09 讀到的標題是「Muse from Meta」）。
   'muse.ai': () => page('<title>Muse from Meta</title>', '<h1>Join Muse</h1><p>Create your account with your email. We will send you a verification code.</p>'),
   'ip-info.com': () => page('<title>Free Web Proxy - browse through servers in Japan, US and Germany</title>', '<h1>Free Web Proxy</h1><p>Choose a server location, enter a URL and browse.</p><form><input name="url"><button>Go</button></form>'),
-  // 士軒 12/5 礦工群假搬家文：短網址 302 到別的 LINE 社群邀請。
+  // 維護者 12/5 礦工群假搬家文：短網址 302 到別的 LINE 社群邀請。
   'tiny.cc': () => new Response('', { status: 302, headers: { location: 'https://line.me/ti/g2/FakeNewGroup20261205' } }),
   // 一般成員自己做的作品頁（文字說「1:1 複刻」，頁面是一般網站）。
   'demo.example.test': () => page('<title>我的作品集</title>', '<h1>我的作品集</h1><p>這是我用 AI 做的練習專案，歡迎給建議。</p>'),

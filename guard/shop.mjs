@@ -1,3 +1,4 @@
+import { allow } from "./allowlists.mjs";
 import { classifyFetch, isChallengeKind } from "./kick-scope.mjs";
 // 一頁式詐騙購物站：網域特徵＋訊息文字＋（選用）安全抓頁面（不執行 JS、短逾時、限大小、拒絕內網）。
 // 只輸出分數與訊號名稱，不記網址內容。
@@ -5,17 +6,8 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 // 大型正規電商：連結全部屬於這些網域就不判。
-export const LEGIT_SHOPS = [
-  "shopee.tw", "shopee.com", "shp.ee", "momoshop.com.tw", "momo.dm", "pchome.com.tw", "24h.pchome.com.tw", "coupang.com", "tw.coupang.com",
-  "buy.yahoo.com", "tw.buy.yahoo.com", "tw.bid.yahoo.com", "yahoo.com", "books.com.tw", "amazon.com", "amazon.co.jp", "amzn.to", "amzn.asia",
-  "rakuten.com.tw", "rakuten.co.jp", "rakuten.com", "etmall.com.tw", "friday.tw", "shopping.friday.tw", "ruten.com.tw", "pcstore.com.tw",
-  "costco.com.tw", "carrefour.com.tw", "ikea.com", "uniqlo.com", "apple.com", "decathlon.tw", "nike.com", "adidas.com.tw", "taobao.com", "tmall.com",
-  "aliexpress.com", "ebay.com", "zalora.com.tw", "pinkoi.com", "line.me", "shop.line.me", "gift.line.me",
-  "ti.com", // 2026-10-20 德州儀器官網被誤判一頁式（成員分享開發板連結）
-  "vocus.cc", // 2026-11-22 自動反思：方格子（台灣內容／付費專欄平台）文章因 .cc 與文章內名牌字樣被當一頁式可疑（覆核 OK，未發話）
-  "channelnewsasia.com", "technode.com", "thinkingmachines.ai", // 2026-11-24 自動反思：成員貼 AI 新聞整理（CNA、TechNode、Thinking Machines Lab 官網），長英文單字網域被當「亂碼網域」＋文章頁名牌字樣 → 一頁式可疑（覆核 OK，未發話）
-  "tca.org.tw", // 2026-12-03 自動反思：台灣會計／活動類社團法人官網（seminars 子網域的正規研討會報名頁，士軒 12/2 指出被誤標一頁式）；只放寬一頁式判斷與「外部連結」旗標，不碰超高分類別、踢人、白名單
-];
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const LEGIT_SHOPS = allow("legitShops");
 const ODD_TLD = /\.(shop|store|top|xyz|vip|club|online|site|buzz|icu|cyou|sbs|cfd|life|live|fun|mom|bond|best|today|sale|deals|boutique|fashion|bags|click|link|monster|rest|quest|work|win|bid|loan|cn|cc|ws|tk|ml|ga|cf|gq)$/i;
 const URL_RE = /(https?:\/\/)?(?<![\w.@-])((?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s，。）)」』]*)?/gi;
 const LUXURY = /\bLV\b|louis\s*vuitton|gucci|chanel|香奈兒|hermes|hermès|愛馬仕|prada|dior|迪奧|coach|celine|ysl|聖羅蘭|burberry|巴寶莉|balenciaga|fendi|bottega|longchamp|michael\s*kors|rolex|勞力士|名牌|精品|專櫃|正品|名品/i;
@@ -152,7 +144,7 @@ export function allLinksLegit(text) {
 }
 
 /** 唯讀展開短網址（不執行 JS、只跟 HTTP 轉址，最多 5 次，擋內網）：回 { url, html, invite }；invite＝最終網址或頁面裡寫死的 LINE 群組／社群邀請。 */
-// 12/2 誤判審查（Grok Bot 裁定屬 11/26「一律打開連結檢查」）：is.gd／v.gd 被 Cloudflare 挑戰頁擋住時，
+// 12/2 誤判審查（審查者 裁定屬 11/26「一律打開連結檢查」）：is.gd／v.gd 被 Cloudflare 挑戰頁擋住時，
 // 改用該服務官方查詢 API（forward.php?format=simple）取目的網址，再照原流程唯讀展開；查不到維持 cf-challenge（人工審核）。
 // 只多一個讀取來源，不改任何判定、刪文、踢人或通知門檻。
 const SHORTENER_LOOKUP_HOSTS = new Set(["is.gd", "v.gd"]);
@@ -190,7 +182,7 @@ export async function expandUrlSafe(url, { timeoutMs = 5000, maxBytes = 200_000,
     const ips = isIP(host) ? [host] : (await resolve(host, { all: true }).catch(() => [])).map((entry) => entry.address);
     if (ips.length === 0 || ips.some(privateIp)) return undefined;
     if (/^(?:[\w-]+\.)*line\.me$/i.test(host) && /^\/(?:R\/)?ti\/g2?\//i.test(parsed.pathname)) return { url: parsed.toString(), html: "", invite: true };
-    // OpenChat 封面／加入頁也算群組／社群邀請（士軒 11/5 18:21）。
+    // OpenChat 封面／加入頁也算群組／社群邀請（維護者 11/5 18:21）。
     if (/^openchat\.line\.me$/i.test(host) && /^\/[a-z]{2}(?:-[a-z]{2,4})?\/(?:cover|join)\//i.test(parsed.pathname)) return { url: parsed.toString(), html: "", invite: true };
     // 11/4 18:20：短網址 302 到 LINE 官方帳號（line.me/R/ti/p/@ID、lin.ee、page.line.me）→ 停在這一跳標 lineOa，交給帶單老師 LINE@ 判斷（不再抓 LINE 頁）。
     if ((/^(?:[\w-]+\.)*line\.me$/i.test(host) && /^\/(?:R\/)?ti\/p\/@/i.test(parsed.pathname)) || /^lin\.ee$/i.test(host) || /^page\.line\.me$/i.test(host)) return { url: parsed.toString(), html: "", lineOa: true };

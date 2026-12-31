@@ -189,7 +189,7 @@ test("踢人門檻不變：decideChatKick 對展開邀請的條件照舊", () =>
   assert.equal(decideChatKick({ score: 6, strongScore: 6, verdict: "UNSURE", review: "SCAM", expandedInvite: true, ordinaryMember: false }), undefined, "管理員不走展開邀請踢人");
 });
 
-test("上井 warnOnly 仍只通知：sdu.sk 展開成邀請也不在踢人範圍", () => {
+test("範例 warnOnly 仍只通知：sdu.sk 展開成邀請也不在踢人範圍", () => {
   const scope = { excludeChats: [], learnOnly: new Set(), warnOnly: new Set(["fakeWarnChat"]) };
   const r = kickScopeDecision({ chatId: "fakeWarnChat", scope, text: "福利群 https://sdu.sk/Inv7k", inviteExpanded: true, impersonating: "假群主" });
   assert.equal(r.kick, false);

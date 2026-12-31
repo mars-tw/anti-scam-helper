@@ -48,7 +48,7 @@ export function analyzeName(rawName) {
   return { signals, compact };
 }
 
-/** 士軒 11/27 12:07：冒名暱稱字樣只認「管理員」或「小編」（含簡體、拆字、全形）。小幫手／客服／官方／群主／版主／站長／admin／support／staff 都不算。 */
+/** 維護者 11/27 12:07：冒名暱稱字樣只認「管理員」或「小編」（含簡體、拆字、全形）。小幫手／客服／官方／群主／版主／站長／admin／support／staff 都不算。 */
 export const IMPERSONATION_TITLE_RE = /管理員|管理员|小編|小编/;
 
 export function hasImpersonationStaffNick(rawName) {

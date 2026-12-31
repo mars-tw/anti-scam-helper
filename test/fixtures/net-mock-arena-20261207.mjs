@@ -1,4 +1,4 @@
-// 12/7 網路模擬（僅供測試）：士軒「https://arena.ai/ 白名單」。線上主機打開 arena.ai 被 Cloudflare 人機驗證擋住（12/7 09:01 日誌 kind cf-challenge）。
+// 12/7 網路模擬（僅供測試）：維護者「https://arena.ai/ 白名單」。線上主機打開 arena.ai 被 Cloudflare 人機驗證擋住（12/7 09:01 日誌 kind cf-challenge）。
 // arena.ai、cf-only.example.test（一般網站）、is.gd（短網址）都回 Cloudflare 挑戰頁；禁止真實外網，沒列到的主機一律連不上。
 import dns from 'node:dns/promises';
 import net from 'node:net';

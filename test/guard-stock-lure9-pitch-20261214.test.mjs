@@ -1,4 +1,4 @@
-// 士軒 12/14「沒有踢人」：整則不寫「股」字的盤勢引流文（礦工群 lure01）要算 9 分股票引流；正常聊盤勢、聊社團不能誤中。純函式，全假資料。
+// 維護者 12/14「沒有踢人」：整則不寫「股」字的盤勢引流文（礦工群 lure01）要算 9 分股票引流；正常聊盤勢、聊社團不能誤中。純函式，全假資料。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Lure9State, lure9Features, lure9MeetsSingle, lure9Windows } from '../guard/stock-lure9.mjs';

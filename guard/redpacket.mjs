@@ -3,7 +3,7 @@ import { unlinkListNumbers } from "./list-number.mjs";
 // 紅包白名單（依群開啟）：交易所／LINE Pay 官方紅包連結與紅包 QR 不當詐騙（不通知、不刪、不踢）。
 // 只認「官方網域（本身或子網域）＋紅包路徑」；短網址、仿冒網域、夾帶加賴／私訊／要付錢的字眼一律走一般流程。
 export const RED_PACKET_RULES = [
-  // 派網：紅包頁 pionex.com/<語系>/red-packet…（也接受 redpacket / red_packet）
+  // Pionex：紅包頁 pionex.com/<語系>/red-packet…（也接受 redpacket / red_packet）
   { id: "pionex", host: "pionex.com", path: /red[-_]?packet|redpacket/i },
   // 幣安：紅包分享連結 s.binance.com/<碼>、app.binance.com/uni-qr/<碼>；官網紅包／Crypto Box 頁
   { id: "binance-short", host: "s.binance.com", path: /^\/[A-Za-z0-9]{4,}/ },

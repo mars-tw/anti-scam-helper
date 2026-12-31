@@ -1,4 +1,4 @@
-// 士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」：皇冠名單（群主／共同管理員）與 @ 順序的單元測試。全假資料。
+// 維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」：皇冠名單（群主／共同管理員）與 @ 順序的單元測試。全假資料。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeCrownBook, mergeAdmins } from '../guard/crown-admins.mjs';

@@ -1,7 +1,7 @@
-// 10/30：派網官方分享網域 pionexapp.com（含 share. 子網域）被「仿冒交易所網域」誤判。
+// 10/30：Pionex官方分享網域 pionexapp.com（含 share. 子網域）被「仿冒交易所網域」誤判。
 // 放行只限精確網域與其子網域（尾端比對）；對抗假尾碼／連字／錯 TLD／相似字仍要命中。
 // 放行不得讓夾帶 LINE 群邀請／加好友／私訊引流的訊息跳過其他規則。
-// 三種群（踢人／非踢人／Hao0321 只警告）：仿冒交易所只通知、不進踢人；官方分享 0 分不通知。
+// 三種群（踢人／非踢人／Tao0456 只警告）：仿冒交易所只通知、不進踢人；官方分享 0 分不通知。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeRuleScorer, MAINSTREAM_CONTENT_DOMAINS } from "../guard/rules.mjs";
@@ -67,7 +67,7 @@ test("對抗：假尾碼／連字號／錯 TLD／前綴仿冒／punycode 仍命�
 });
 
 test("放行不得跳過其他規則：夾帶群邀請／加好友／私訊引流仍計分", () => {
-  const withInvite = score({}, "派網機器人分享 https://share.pionexapp.com/s/abc 請加入 https://line.me/ti/g2/AbCdEfGhIjKl");
+  const withInvite = score({}, "Pionex機器人分享 https://share.pionexapp.com/s/abc 請加入 https://line.me/ti/g2/AbCdEfGhIjKl");
   assert.equal(withInvite.names.includes("仿冒交易所網域"), false);
   assert.ok(withInvite.names.includes("群組邀請連結") || withInvite.names.includes("LINE 邀請／加好友"), withInvite.names.join(","));
   assert.ok(withInvite.score >= 3);
@@ -88,7 +88,7 @@ test("三種群：官方分享不構成踢人類別；仿冒交易所不在 MINE
   const officialNames = score({}, officialText).names;
   assert.equal(kickCategory({ text: officialText, names: officialNames, verdict: "OK", review: "OK" }), undefined);
 
-  // 踢人群／非踢人／Hao0321：純官方分享 → kickScope 不踢（沒有踢人類別）
+  // 踢人群／非踢人／Tao0456：純官方分享 → kickScope 不踢（沒有踢人類別）
   for (const chatId of ["cKick", "cOther", "cWarn1", "cWarn2", "cWarn3", "cBear", "cLearn"]) {
     const d = kickScopeDecision({
       chatId,

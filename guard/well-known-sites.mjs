@@ -1,7 +1,8 @@
-// 士軒 11/27 22:20「高知名度的不檔」：高知名度網站（新聞、財經、大型平台）不因頁面內文被標／刪／踢。
+// 維護者 11/27 22:20「高知名度的不檔」：高知名度網站（新聞、財經、大型平台）不因頁面內文被標／刪／踢。
 // 轉址（share.google、g.co、goo.gl、maps.app.goo.gl）一律展開，只依最終落地判斷。
 // 頁面裡的 LINE 邀請仍走既有規則。短網址服務當最終落地、以及 scammers 常用的使用者內容主機，不放行。
 // 網域比對用嚴格後綴（host === domain 或 host 以 ".domain" 結尾），cnyes.com.evil.xyz、fakecnyes.com 不算。
+import { allow } from "./allowlists.mjs";
 import { MAINSTREAM_CONTENT_DOMAINS, SHORTENERS } from "./rules.mjs";
 import { hostMatchesDomain } from "./expand-only-hosts.mjs";
 
@@ -22,30 +23,16 @@ export const WELL_KNOWN_SITE_EXCLUSIONS = Object.freeze([
 /** LINE 邀請／官方帳號主機：不因「高知名度」放行，仍走既有邀請規則。 */
 export const WELL_KNOWN_LINE_HOSTS = Object.freeze(["line.me", "lin.ee", "liff.line.me", "line.naver.jp"]);
 
-// 士軒點名的台灣／國際新聞、財經與大型平台；再併入既有主流內容網站（去重）。
-const NAMED_SITES = [
-  "cnyes.com",
-  "yahoo.com", "google.com", "youtube.com", "wikipedia.org",
-  "udn.com", "ltn.com.tw", "chinatimes.com", "ettoday.net", "setn.com", "cna.com.tw", "storm.mg",
-  "businessweekly.com.tw", "cw.com.tw", "moneydj.com", "wantgoo.com",
-  "investing.com", "tradingview.com", "bloomberg.com", "reuters.com", "cnbc.com", "wsj.com", "ft.com", "nytimes.com", "bbc.com",
-  "apple.com", "microsoft.com", "github.com", "openai.com", "anthropic.com",
-  "x.com", "facebook.com",
-];
+// 維護者點名的台灣／國際新聞、財經與大型平台；再併入既有主流內容網站（去重）。
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+const NAMED_SITES = allow("wellKnownSites");
 
 // 12/3 誤判（11:19）：券商行銷短網域 307 轉到群益金鼎證券官網，首頁內文被抓成「股票推薦群」並發「這是詐騙」。
 // 依 10/26 23:02「一般投資訊息不列入詐騙評分」與 11/27 22:20「高知名度的不擋」，台灣持牌大型證券商官網比照財經站：
 // 只看「最終落地主機」，嚴格後綴比對（capital.com.tw.evil.xyz、fakecapital.com.tw、capital-com.tw 都不算）；
 // 落地是 LINE 邀請／官方帳號、或頁內有 LINE 邀請時照舊走邀請規則。清單只收已核對官網標題的證券商（2026-12-03）。
-export const TW_LICENSED_BROKER_SITES = Object.freeze([
-  "capital.com.tw",    // 群益金鼎證券
-  "yuanta.com.tw",     // 元大證券
-  "sinotrade.com.tw",  // 永豐金證券
-  "kgi.com.tw",        // 凱基證券
-  "cathaysec.com.tw",  // 國泰綜合證券
-  "pscnet.com.tw",     // 統一綜合證券
-  "emega.com.tw",      // 兆豐證券
-]);
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const TW_LICENSED_BROKER_SITES = Object.freeze([]);
 
 export const WELL_KNOWN_SITES = Object.freeze([...new Set([...NAMED_SITES, ...TW_LICENSED_BROKER_SITES, ...MAINSTREAM_CONTENT_DOMAINS])]);
 

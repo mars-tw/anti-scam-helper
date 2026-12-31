@@ -15,25 +15,25 @@ test('設定預設：開、展開、活躍門檻 40／14 天 20 則 5 天、審�
   assert.equal(hr9Config({ unrecognizedReview: { onExpandFail: 'bogus' } }).unrecognizedReview.onExpandFail, 'all');
 });
 test('冒充：ID 受保護一律不判（真管理員本人）', () => {
-  assert.equal(hr9Impersonation({ senderName: 'Ha\u200bo', names: ['Hao'], idProtected: true, risk: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: 'Ta\u200bo', names: ['Tao'], idProtected: true, risk: true }).hit, false);
 });
 test('冒充：塞零寬／符號／全形 → 不需其他訊號', () => {
-  for (const n of ['Ha\u200bo', 'H.a.o', 'Ｈａｏ', 'H a o']) assert.equal(hr9Impersonation({ senderName: n, names: ['Hao'] }).hit, true, n);
+  for (const n of ['Ta\u200bo', 'T.a.o', 'Ｔａｏ', 'T a o']) assert.equal(hr9Impersonation({ senderName: n, names: ['Tao'] }).hit, true, n);
 });
 test('冒充：一字不差或相似字（西里爾 а）→ 要同頭像或引流訊號', () => {
-  for (const n of ['Hao', 'Hа o'.replace(' ', ''), 'Haoo']) {
-    assert.equal(hr9Impersonation({ senderName: n, names: ['Hao'] }).hit, false, n);
-    assert.equal(hr9Impersonation({ senderName: n, names: ['Hao'], risk: true }).hit, true, n);
-    assert.equal(hr9Impersonation({ senderName: n, names: ['Hao'], avatarMatch: true }).hit, true, n);
+  for (const n of ['Tao', 'Tа o'.replace(' ', ''), 'Taoo']) {
+    assert.equal(hr9Impersonation({ senderName: n, names: ['Tao'] }).hit, false, n);
+    assert.equal(hr9Impersonation({ senderName: n, names: ['Tao'], risk: true }).hit, true, n);
+    assert.equal(hr9Impersonation({ senderName: n, names: ['Tao'], avatarMatch: true }).hit, true, n);
   }
 });
 test('冒充：暱稱自稱管理員／文字自稱管理員公告要有引流訊號；提醒口氣不判', () => {
-  assert.equal(hr9Impersonation({ senderName: '官方管理員', names: ['Hao'] }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: '官方管理員', names: ['Hao'], risk: true }).hit, true);
-  assert.equal(hr9Impersonation({ senderName: '小明', text: '我是本群管理員，請大家加我', names: ['Hao'], risk: true }).hit, true);
-  assert.equal(hr9Impersonation({ senderName: '小明', text: '管理員公告：週末聚餐', names: ['Hao'], risk: false }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: 'Ha\u200bo', text: '提醒大家，冒充管理員的是詐騙', names: ['Hao'] }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: '小明', names: ['Hao'], risk: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: '官方管理員', names: ['Tao'] }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: '官方管理員', names: ['Tao'], risk: true }).hit, true);
+  assert.equal(hr9Impersonation({ senderName: '小明', text: '我是本群管理員，請大家加我', names: ['Tao'], risk: true }).hit, true);
+  assert.equal(hr9Impersonation({ senderName: '小明', text: '管理員公告：週末聚餐', names: ['Tao'], risk: false }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: 'Ta\u200bo', text: '提醒大家，冒充管理員的是詐騙', names: ['Tao'] }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: '小明', names: ['Tao'], risk: true }).hit, false);
 });
 test('冒名引流訊號', () => {
   assert.equal(hr9Risk('大家早安'), false);
@@ -70,7 +70,7 @@ test('無法辨識：CF 挑戰頁一律算；展開失敗依設定', () => {
   assert.equal(hr9Unrecognized({ url: 'https://a', kind: 'ok' }, { shortUrl: true }), false);
   assert.equal(hr9Unrecognized({ url: 'https://a', kind: 'http-404' }, { shortUrl: true }), true);
   assert.equal(hr9Unrecognized({ url: 'https://line.me/ti/g2/a', invite: true }, { shortUrl: true }), false);
-  // 11/26 Grok Bot 裁定：一般網址回 HTTP 錯誤也算展開失敗（all）；short-only／none 不算；成功、群邀、官方帳號不算。
+  // 11/26 審查者 裁定：一般網址回 HTTP 錯誤也算展開失敗（all）；short-only／none 不算；成功、群邀、官方帳號不算。
   assert.equal(hr9Unrecognized({ url: 'https://a', kind: 'http-404' }), true);
   assert.equal(hr9Unrecognized({ url: 'https://a', kind: 'http-500' }, { shortUrl: false, onExpandFail: 'all' }), true);
   assert.equal(hr9Unrecognized({ url: 'https://a', kind: 'http-404' }, { shortUrl: false, onExpandFail: 'short-only' }), false);
@@ -98,27 +98,27 @@ test('活躍度：終身 ≥40 或 14 天 ≥20 則且 ≥5 天', () => {
   assert.equal(hr9Active({ lifetimeTotal: 0 }, hr9Config().activeSharer).active, false);
 });
 test('enforcement gate：highRisk9 hint 放行受保護名的冒充者；受保護 ID 本人照擋；沒 hint 照舊暫緩', () => {
-  const gate = makeEnforcementGate({ killSwitch: () => false, kickModeOf: () => 'kick', protectedIds: new Set(['pReal']), protectedNames: ['Hao'], noAutoKickChats: new Set(), noKickState: () => ({ global: false, chats: new Set() }) });
+  const gate = makeEnforcementGate({ killSwitch: () => false, kickModeOf: () => 'kick', protectedIds: new Set(['pReal']), protectedNames: ['Tao'], noAutoKickChats: new Set(), noKickState: () => ({ global: false, chats: new Set() }) });
   const kick = { type: 'member:remove', chatId: 'c', messageId: 'm1' };
-  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Ha\u200bo' }).allow, false);
-  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Ha\u200bo', highRisk9Kick: true }).allow, true);
-  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Haoo', highRisk9Kick: true }).allow, true);
-  assert.equal(gate.check(kick, { senderId: 'pReal', senderName: 'Hao', highRisk9Kick: true }).allow, false);
+  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Ta\u200bo' }).allow, false);
+  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Ta\u200bo', highRisk9Kick: true }).allow, true);
+  assert.equal(gate.check(kick, { senderId: 'pFake', senderName: 'Taoo', highRisk9Kick: true }).allow, true);
+  assert.equal(gate.check(kick, { senderId: 'pReal', senderName: 'Tao', highRisk9Kick: true }).allow, false);
   const del = { type: 'message:delete', chatId: 'c', messageId: 'm1' };
-  assert.equal(gate.check(del, { senderId: 'pFake', senderName: 'Hao', highRisk9: true }).allow, true);
-  assert.equal(gate.check(del, { senderId: 'pFake', senderName: 'Hao', highRisk9Kick: true }).allow, false, '踢人 hint 不放行刪文');
-  assert.equal(gate.check(del, { senderId: 'pReal', senderName: 'Hao', highRisk9: true }).allow, false);
+  assert.equal(gate.check(del, { senderId: 'pFake', senderName: 'Tao', highRisk9: true }).allow, true);
+  assert.equal(gate.check(del, { senderId: 'pFake', senderName: 'Tao', highRisk9Kick: true }).allow, false, '踢人 hint 不放行刪文');
+  assert.equal(gate.check(del, { senderId: 'pReal', senderName: 'Tao', highRisk9: true }).allow, false);
 });
 
 test("收窄：只有暱稱寫管理員／小編且是搬家文才 hit；小幫手／客服搬家文、同名貼一般連結都不 hit", () => {
   const move = "因為詐騙太多，群組要移到新的地方，請大家盡快過來";
   const link = "看看這個 https://agnes-ai.com/zh";
-  assert.equal(hr9Impersonation({ senderName: "群管理員", text: move, names: ["星語"], narrow: true }).hit, true);
-  assert.equal(hr9Impersonation({ senderName: "小編", text: move, names: ["星語"], narrow: true }).hit, true);
-  assert.equal(hr9Impersonation({ senderName: "小幫手", text: move, names: ["星語"], narrow: true }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: "客服", text: move, names: ["星語"], narrow: true }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: "星語", text: link, names: ["星語"], risk: true, narrow: true }).hit, false);
-  assert.equal(hr9Impersonation({ senderName: "admin", text: move, names: ["星語"], narrow: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: "群管理員", text: move, names: ["月語"], narrow: true }).hit, true);
+  assert.equal(hr9Impersonation({ senderName: "小編", text: move, names: ["月語"], narrow: true }).hit, true);
+  assert.equal(hr9Impersonation({ senderName: "小幫手", text: move, names: ["月語"], narrow: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: "客服", text: move, names: ["月語"], narrow: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: "月語", text: link, names: ["月語"], risk: true, narrow: true }).hit, false);
+  assert.equal(hr9Impersonation({ senderName: "admin", text: move, names: ["月語"], narrow: true }).hit, false);
 });
 
 test('15:56 裁定 2：直貼邀請五類踢人開關 directInviteFiveCategoryKick 預設開、可關；冒名邀請開關與收窄開關預設仍開', () => {

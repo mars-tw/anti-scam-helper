@@ -60,7 +60,7 @@ const challengeResponse = {
   html: '<title>Just a moment</title>',
 };
 
-// 士軒 11/26 13:49「無法辨識的一律@管理員人工審核」：預設（highRisk9 開）改成 @管理員人工審核、不刪；legacy:true 測舊行為（highRisk9.unrecognizedReview 關）。
+// 維護者 11/26 13:49「無法辨識的一律@管理員人工審核」：預設（highRisk9 開）改成 @管理員人工審核、不刪；legacy:true 測舊行為（highRisk9.unrecognizedReview 關）。
 function harness({ dryRun = false, response = challengeResponse, finalUrl, legacy = false } = {}) {
   const reviews = [];
   const fetches = [];

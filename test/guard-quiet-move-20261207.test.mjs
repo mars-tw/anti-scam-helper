@@ -1,5 +1,5 @@
-// 12/7（士軒「這種詐騙格式吸收一下，在生魚片群」）
-// 線上 12/7 06:55 上井生魚片群：暱稱「上井生魚片 管理员」貼了一則換了說法的假搬家文（整則不寫「群」字：
+// 12/7（維護者「這種詐騙格式吸收一下，在美食館群」）
+// 線上 12/7 06:55 範例美食館群：暱稱「範例美食館 管理员」貼了一則換了說法的假搬家文（整則不寫「群」字：
 // 「另外準備了一個備用的地方」「新的地方與原本這裡性質相同」「已事先做好篩選」「重新選出負責人」「是否加入完全自願」）＋ is.gd 短網址。
 // 守衛什麼都沒發，原因有兩個：
 //   1. 文字對不到任何換群字表 → 冒名收窄（暱稱寫管理員＋搬家文才算冒名）判「不是搬家文」；
@@ -34,8 +34,8 @@ const SAMPLE_TEXT = lines(
 );
 const LINK = 'is.gd/FakeQm1';
 const SAMPLE = `${SAMPLE_TEXT}\n${LINK}`;
-const FAKE_NICK = '上井生魚片 管理员';
-const OWNER = '上井生魚片';
+const FAKE_NICK = '範例美食館 管理员';
+const OWNER = '範例美食館';
 const VARIANTS = [
   // 簡體
   '近期广告越来越多，相关负责人也多次收到平台提醒。我们另外准备了一个备用的地方，新的地方与原本这里性质相同，是否加入完全自愿。is.gd/FakeQm2',
@@ -231,7 +231,7 @@ async function runGuard(opts = {}) {
       deleteMessage: true, kickMode: 'notify', llm: model, review: { ...model, model: opts.reviewModelName ?? 'muse-spark-test', baseUrl: `http://127.0.0.1:${review.address().port}/v1` },
       patterns: { enabled: false }, qr: { enabled: false }, logDir, notes: { enabled: false },
       fakeAdmin: { enabled: true, avatar: false }, impersonation: { kick: false, kickWithInvite: true },
-      // cA＝踢人群（礦工群那種）；cW＝只警告的群（上井生魚片群那種：只發通知，不刪不踢）。
+      // cA＝踢人群（礦工群那種）；cW＝只警告的群（範例美食館群那種：只發通知，不刪不踢）。
       groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true } }, shortUrlLineOa: { kickChats: ['cA'] },
       unrecognizedLink: { enabled: true },
       notify: { enabled: true, chats: ['cA', 'cW'], admins: { cA: ADMINS, cW: ADMINS }, cooldownSeconds: 0, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 },
@@ -271,7 +271,7 @@ const fake = (chatId, id, text = SAMPLE, extra = {}) => msg(id, { channelId: cha
 const BOTH_OK = { answer: 'OK\n一般分享', reviewAnswer: 'OK\n一般分享' };
 const BOTH_SCAM = { answer: 'SCAM\n假搬家', reviewAnswer: 'SCAM\n假搬家' };
 
-test('上井生魚片群（只警告）：線上那則（暱稱「上井生魚片 管理员」、is.gd 被 Cloudflare 擋）→ 判冒充管理員、發警告；不刪不踢', async () => {
+test('範例美食館群（只警告）：線上那則（暱稱「範例美食館 管理员」、is.gd 被 Cloudflare 擋）→ 判冒充管理員、發警告；不刪不踢', async () => {
   const r = await go([fake('cW', 'w1')], { ...BOTH_SCAM, done: (s) => sendsIn(s, 'cW').length > 0 });
   assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
   assert.equal(r.deletes.length, 0, JSON.stringify(r.deletes));
@@ -285,7 +285,7 @@ test('上井生魚片群（只警告）：線上那則（暱稱「上井生魚�
   assert.doesNotMatch(texts, /is\.gd/, '通知不重貼詐騙連結');
 });
 
-// 12/10（士軒「有9分詐騙直接踢出不再進行標註」）：9 分以上詐騙踢出後不公告（highRisk9.silentKick）；silentKick:false 的公告用語照舊測。
+// 12/10（維護者「有9分詐騙直接踢出不再進行標註」）：9 分以上詐騙踢出後不公告（highRisk9.silentKick）；silentKick:false 的公告用語照舊測。
 test('踢人群：同一則 → 冒充管理員 9.9 分，踢出＋刪文（不必等模型；12/10 起不公告）', async () => {
   const r = await go([fake('cA', 'k1')], { ...BOTH_OK, done: (s) => s.removes.length > 0 && hasLog(s, 'high-risk9-removed-silent', 'k1') });
   assert.equal(r.removes.length, 1, JSON.stringify(r.removes));

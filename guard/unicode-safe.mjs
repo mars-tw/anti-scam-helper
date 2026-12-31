@@ -1,4 +1,4 @@
-// 送模型前把文字整理成合法 Unicode（11/23 自動反思提案 2，Grok Bot 准離線寫，未部署）。
+// 送模型前把文字整理成合法 Unicode（11/23 自動反思提案 2，審查者 准離線寫，未部署）。
 // 起因：11/22 22:08 Claude 回「request body is not valid JSON: unexpected end of hex escape」，
 // 推測是文字被 .slice() 截在 emoji 的半個代理對上，JSON 送出後對方解析失敗。
 // - wellFormedText：移除落單的代理字元（高位後面沒接低位、或低位前面沒有高位）；其餘字元一律不動。

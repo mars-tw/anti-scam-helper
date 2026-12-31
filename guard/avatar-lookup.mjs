@@ -1,4 +1,4 @@
-// @ 頭貼即時查（士軒 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）。
+// @ 頭貼即時查（維護者 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）。
 // 起因：20:04「/影片 @某人」回 no-picture——守衛 memberProfiles 與 LINE provider 的頭像都只在記憶體，對方沒在守衛面前講過話就沒有 pictureId。
 // 做法：生圖／生影片要用 @ 的頭貼、手上沒有 pictureId 時，向 LINE 服務的 bot 端點 POST /api/member/picture（loopback＋既有 bot token，無 Origin）即時查一次。
 // - 查到：放進快取（也回寫守衛的 memberProfiles），之後不再問。

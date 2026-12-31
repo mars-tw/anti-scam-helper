@@ -23,7 +23,7 @@ test("錯誤分類碼：不含原文，只分類", () => {
   assert.equal(errorCode("media", "something odd"), "MEDIA_OTHER");
 });
 
-test("派網紅包例外：跟單／帶單＋QR 或短網址不適用；一般紅包照舊", () => {
+test("Pionex紅包例外：跟單／帶單＋QR 或短網址不適用；一般紅包照舊", () => {
   const shortener = new RegExp(`(${SHORTENERS.map((d) => d.replace(/\./g, "\\.")).join("|")})\\/\\w`, "i");
   assert.equal(redPacketExceptionBlocked("掃碼立即跟單 送紅包", { shortener }), true);
   assert.equal(redPacketExceptionBlocked("帶單群 bit.ly/abc", { shortener }), true);
@@ -44,7 +44,7 @@ test("看圖矛盾降級與模型來源無關（本機模型也套用）", () =>
 test("暱稱：群管大加分；小編／管理／版務一律視為假冒；真管理員（senderRole）不加", () => {
   const r = makeRuleScorer();
   assert.deepEqual(r({ senderName: "群管小明" }, "早安"), { score: 4, names: ["暱稱冒稱群管"] });
-  assert.deepEqual(r({ senderName: "happy-小編" }, "早安"), { score: 2, names: ["暱稱自稱管理員"] });
+  assert.deepEqual(r({ senderName: "sunny-小編" }, "早安"), { score: 2, names: ["暱稱自稱管理員"] });
   assert.ok(r({ senderName: "版務阿華" }, "早安").names.includes("暱稱自稱管理員"));
   assert.equal(r({ senderName: "群管小明", senderRole: "admin" }, "早安").score, 0);
   assert.equal(r({ senderName: "阿明" }, "早安").score, 0);

@@ -1,4 +1,4 @@
-// 士軒 11/27 09:01（Grok Bot 轉述）「只要不符合詐騙特徵的群組也可以不踢不刪文」回歸測試（先寫測試再改程式）。
+// 維護者 11/27 09:01（審查者 轉述）「只要不符合詐騙特徵的群組也可以不踢不刪文」回歸測試（先寫測試再改程式）。
 // 全假資料（假 ID、假網域 .example.test、假邀請碼）、loopback 假 LINE／LLM、mock 展開，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -121,14 +121,14 @@ async function runGuard(opts = {}) {
 }
 
 // ── 假資料 ──
-// cA＝踢人群（groupPolicies kick＋shortUrlGroupInvite.kickChats）；cN＝只通知群、本帳號有刪除權限；cH＝Hao 型（列在 no-kick-chats）；
-// cW＝warnOnly（上井型）；cB＝沒刪除權限（noDeleteChats）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// cA＝踢人群（groupPolicies kick＋shortUrlGroupInvite.kickChats）；cN＝只通知群、本帳號有刪除權限；cH＝Tao 型（列在 no-kick-chats）；
+// cW＝warnOnly（範例型）；cB＝沒刪除權限（noDeleteChats）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const CHATS = ['cA', 'cN', 'cH', 'cW', 'cB', 'cL', 'cX'];
 const cfg = (extra = {}) => ({
   kickMode: 'notify', impersonation: { kick: false, kickWithInvite: false }, qr: { enabled: true, allow: [], kickOnConfirmed: false },
   shortUrlGroupInvite: { kickChats: ['cA'] }, scamLink: { deleteOnConfirmed: true }, unrecognizedLink: { enabled: true },
-  protectedNames: ['Hao0321'], protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'], protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true } },
   kickScope: { excludeChats: ['cX'] }, questionRedact: { noDeleteChats: ['cB'] },
   notify: { enabled: true, chats: CHATS, admins: Object.fromEntries(CHATS.map((c) => [c, ADMINS])), cooldownSeconds: 0, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 },
@@ -199,7 +199,7 @@ test('一般群邀請：通知照既有流程（同一則最多標一次），�
   assert.equal(r.sends.filter((f) => /9\.9/.test(String(f.text))).length, 0, JSON.stringify(r.sends));
 });
 
-// ── B. 五類照踢照刪（含 Hao 型三群：只通知群、no-kick-chats 群）──
+// ── B. 五類照踢照刪（含 Tao 型三群：只通知群、no-kick-chats 群）──
 const FIVE = [['lux', 'FkLuxGrp1127', '假精品'], ['porn', 'FkPornGrp1127', '色情'], ['stock', 'FkStockGrp1127', '股票推薦群'], ['move', 'FkMoveGrp1127', '換群'], ['new', 'FkNewGrp1127', '新群']];
 for (const [k, code, cat] of FIVE) {
   test(`五類「${cat}」群邀請在 cA／cN／cH → 照舊踢＋刪`, async () => {
@@ -234,14 +234,14 @@ test('已知詐騙網域（scamDomains）＋一般群邀請 → 不套用一般�
   assert.ok(deletedIds(r).has('d1')); assert.ok(deletedIds(r).has('d2'));
   assert.ok(!nonscamLogged(r, 'd1')); assert.ok(!nonscamLogged(r, 'd2'));
 });
-// 士軒 11/27 12:07／12:08＋Grok Bot 13:35 裁定（冒名收窄，highRisk9.impersonationNarrowScope 預設開）：只是名字像受保護管理員、暱稱沒寫管理員／小編、貼的是一般群（非五類）→ 不刪、不踢（舊的 forged-name-delete 也一樣）。
+// 維護者 11/27 12:07／12:08＋審查者 13:35 裁定（冒名收窄，highRisk9.impersonationNarrowScope 預設開）：只是名字像受保護管理員、暱稱沒寫管理員／小編、貼的是一般群（非五類）→ 不刪、不踢（舊的 forged-name-delete 也一樣）。
 const narrowSkipped = (s, id) => s.logs.some((x) => x.messageId === id && /^(impersonation-invite-narrow-skip|forged-name-narrow-skip|high-risk9-impersonation-hold)$/.test(x.action));
-test('冒充管理員（名字＋符號尾碼仿 Hao）貼一般群邀請在只通知群 → 收窄後不刪、不踢', async () => {
-  const r = await go([msg('i1', { channelId: 'cN', senderId: 'pFakeHao', senderName: 'Hao0321c%', text: 'https://line.me/ti/g2/FkReadGrp1127' })], { done: (s) => narrowSkipped(s, 'i1') && s.logs.some((x) => x.messageId === 'i1' && /nonscam|none|notified|high-risk9/.test(x.action)) });
+test('冒充管理員（名字＋符號尾碼仿 Tao）貼一般群邀請在只通知群 → 收窄後不刪、不踢', async () => {
+  const r = await go([msg('i1', { channelId: 'cN', senderId: 'pFakeTao', senderName: 'Tao0456c%', text: 'https://line.me/ti/g2/FkReadGrp1127' })], { done: (s) => narrowSkipped(s, 'i1') && s.logs.some((x) => x.messageId === 'i1' && /nonscam|none|notified|high-risk9/.test(x.action)) });
   assert.ok(!deletedIds(r).has('i1')); assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
 });
-test('零寬字元偽造 Hao 名貼一般群邀請 → 收窄後不刪、不踢（forged-name-delete 也不觸發）', async () => {
-  const r = await go([msg('i2', { channelId: 'cH', senderId: 'pFakeHaoZw', senderName: 'Ha\u200bo0321', text: 'https://line.me/ti/g2/FkReadGrp1127' })], { done: (s) => s.logs.some((x) => x.messageId === 'i2' && x.action === 'forged-name-narrow-skip') });
+test('零寬字元偽造 Tao 名貼一般群邀請 → 收窄後不刪、不踢（forged-name-delete 也不觸發）', async () => {
+  const r = await go([msg('i2', { channelId: 'cH', senderId: 'pFakeTaoZw', senderName: 'Ta\u200bo0456', text: 'https://line.me/ti/g2/FkReadGrp1127' })], { done: (s) => s.logs.some((x) => x.messageId === 'i2' && x.action === 'forged-name-narrow-skip') });
   assert.ok(!deletedIds(r).has('i2')); assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
 });
 
@@ -268,8 +268,8 @@ test('短網址展開成失效邀請 → 不套用一般群', async () => {
   assert.ok(!nonscamLogged(r, 'u4'), acts(r, 'u4').join(','));
 });
 
-// ── E. 上井 warnOnly、learnOnly、excludeChats、noDelete、kill switch 不變 ──
-test('上井型 warnOnly（cW）：五類群邀請、一般群邀請都不刪不踢', async () => {
+// ── E. 範例 warnOnly、learnOnly、excludeChats、noDelete、kill switch 不變 ──
+test('範例型 warnOnly（cW）：五類群邀請、一般群邀請都不刪不踢', async () => {
   const r = await go([say('w1', 'cW', 'https://line.me/ti/g2/FkLuxGrp1127'), say('w2', 'cW', 'https://line.me/ti/g2/FkReadGrp1127')]);
   noKickNoDelete(r, 'w1'); noKickNoDelete(r, 'w2');
 });

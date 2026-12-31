@@ -54,13 +54,13 @@ test("1026：代償／整合借貸＋私下聯絡 → 直接通知（只通知�
   assert.equal(MINER_KICKABLE.has(LOAN_LURE), false);
 });
 
-test("1026：一般借貸討論、防詐提醒、問是不是詐騙、兩個模型都 OK、白名單、派網沒連結 → 不通知", () => {
+test("1026：一般借貸討論、防詐提醒、問是不是詐騙、兩個模型都 OK、白名單、Pionex沒連結 → 不通知", () => {
   for (const t of ["銀行的債務整合方案利率大概多少？", "我之前辦過信貸代償，利息有比較低", "小心代償詐騙，不要私訊陌生人", "這種整合負債留言私訊是詐騙嗎？", "提醒大家：說能幫你代償、叫你私訊的都是假的"]) {
     assert.equal(notifyScore(t, ctxScam).names.includes(LOAN_LURE), false, t);
   }
   assert.equal(notifyScore(LOAN, { verdict: "OK", review: "OK" }).names.includes(LOAN_LURE), false);
   assert.equal(notifyScore(LOAN, { ...ctxScam, protectedSender: true }).names.includes(LOAN_LURE), false);
-  assert.equal(notifyScore("派網上有人說代償小額，私訊問問", ctxScam).names.includes(LOAN_LURE), false);
+  assert.equal(notifyScore("Pionex上有人說代償小額，私訊問問", ctxScam).names.includes(LOAN_LURE), false);
 });
 
 test("1026 對抗：代償借貸夾防詐字眼但寫出具體聯絡方式，仍通知", () => {
@@ -77,7 +77,7 @@ test("1026：新規則不進踢人計分（rules.mjs 分數不變）", () => {
   assert.equal(src.includes("代償"), false);
 });
 
-test("1026：只學習＋判斷通知群跳過純提醒、套用直接通知規則（派網沒連結不算）", () => {
+test("1026：只學習＋判斷通知群跳過純提醒、套用直接通知規則（Pionex沒連結不算）", () => {
   const src = readFileSync(new URL("../guard/guard.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(isPlainAntiScamBotAlert\(text\) && !hasLineInfo\(text\)\) \{ record\(\{ action: "bot-alert-skipped", scanNotify: true/);
   assert.match(src, /!exchangeTextNoLink\(text\)\) \{\n    const direct = directNotifyNames\(text/);

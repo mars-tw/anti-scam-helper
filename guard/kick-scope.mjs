@@ -10,19 +10,19 @@ export const KICK_FAKE_GROUP = "換群／假新群／假二群的群組連結或
 export const KICK_SCAM_GROUP = "確認是詐騙群組";
 export const KICK_FAKE_LUXURY = "確認是假精品";
 export const KICK_FAKE_PORN_PDF = "確認是假色情 PDF";
-// 士軒 11/5 19:57：帶單老師 LINE@ 引流過 strong-gate 時可踢（只由 handleBandanLineOa 帶 bandanKick 進來，不進一般內容分類）。
+// 維護者 11/5 19:57：帶單老師 LINE@ 引流過 strong-gate 時可踢（只由 handleBandanLineOa 帶 bandanKick 進來，不進一般內容分類）。
 export const KICK_BANDAN = "帶單老師 LINE@ 引流（強特徵）";
-// 士軒 11/5 21:13：看圖判 SCAM（不是不確定）且圖中文字有帶單／加 LINE／進群引流 → 可踢（只由看圖流程帶 visionLureKick 進來）。
+// 維護者 11/5 21:13：看圖判 SCAM（不是不確定）且圖中文字有帶單／加 LINE／進群引流 → 可踢（只由看圖流程帶 visionLureKick 進來）。
 export const KICK_VISION_LURE = "圖片判詐騙＋帶單／加 LINE／進群引流（強特徵）";
-// 士軒 11/12：短網址落地 LINE 官方帳號＋雙模型 SCAM，只在 shortUrlLineOa.kickChats 指定的群、由 handleShortLineOa 帶 shortLineOaKick 進來。
+// 維護者 11/12：短網址落地 LINE 官方帳號＋雙模型 SCAM，只在 shortUrlLineOa.kickChats 指定的群、由 handleShortLineOa 帶 shortLineOaKick 進來。
 export const KICK_SHORT_LINE_OA = "短網址導向 LINE 官方帳號（雙模型詐騙，限指定群）";
-// 士軒 11/13：短網址落地別群邀請＋高風險拉人入群文＋雙模型 SCAM，警告後再犯；只由 handleShortGroupInvite 帶 shortGroupInviteKick 進來，且限 shortUrlGroupInvite.kickChats。
+// 維護者 11/13：短網址落地別群邀請＋高風險拉人入群文＋雙模型 SCAM，警告後再犯；只由 handleShortGroupInvite 帶 shortGroupInviteKick 進來，且限 shortUrlGroupInvite.kickChats。
 export const KICK_SHORT_GROUP_INVITE_REPEAT = "短網址導向別群邀請＋高風險拉人入群文（雙模型詐騙，警告後再犯，限指定群）";
-// 士軒 11/13 16:58：股票／名人新聞引流＋加賴暗號（強特徵），只由 handleStockLure 帶 stockLureKick 進來，且限 stockLure.kickChats（未設則沿用 shortUrlLineOa.kickChats）。
+// 維護者 11/13 16:58：股票／名人新聞引流＋加賴暗號（強特徵），只由 handleStockLure 帶 stockLureKick 進來，且限 stockLure.kickChats（未設則沿用 shortUrlLineOa.kickChats）。
 export const KICK_STOCK_LURE = "股票／名人新聞引流＋加賴暗號（強特徵，限指定群）";
-// 士軒 11/14 11:45–11:50：看圖引流或詐騙 QR（雙模型）刪文踢人，只由 handleLureKick 帶 lureKick 進來（不限 kickChats，需有管理權限）。
+// 維護者 11/14 11:45–11:50：看圖引流或詐騙 QR（雙模型）刪文踢人，只由 handleLureKick 帶 lureKick 進來（不限 kickChats，需有管理權限）。
 export const KICK_VISION_QR_LURE = "看圖算力租賃／當沖跟單引流或詐騙 QR（雙模型）";
-// 士軒 11/22 18:03：冒名刪文後再貼連結／QR，只由後續踢人路徑帶 forgedFollowupKick 進來，且限 followupKickChats。
+// 維護者 11/22 18:03：冒名刪文後再貼連結／QR，只由後續踢人路徑帶 forgedFollowupKick 進來，且限 followupKickChats。
 export const KICK_FORGED_FOLLOWUP = "冒名刪後再貼連結／QR（限指定群）";
 export const KICK_CATEGORIES = [KICK_FAKE_GROUP, KICK_SCAM_GROUP, KICK_FAKE_LUXURY, KICK_FAKE_PORN_PDF];
 
@@ -105,7 +105,7 @@ export function kickScopeDecision({ chatId, excluded = false, scope = {}, ...con
 // 逾時、DNS 失敗、連線錯誤、一般 403／404／5xx 都「不算」（可能只是暫時連不上），照一般流程只評分。
 export const CF_CHALLENGE_HTML = /<title>\s*(Just a moment|Attention Required|請稍候|Un instant)|cf-browser-verification|challenge-platform|cf_chl_|cf-challenge|\/cdn-cgi\/challenge-platform/i;
 
-// ── 12/4（士軒「遇到人機驗證的怎麼辦」）：不只 Cloudflare ─────────────────
+// ── 12/4（維護者「遇到人機驗證的怎麼辦」）：不只 Cloudflare ─────────────────
 // 各家防機器人／人機驗證頁（DataDome、PerimeterX、AWS WAF、DDoS-Guard、Imperva、Sucuri、Vercel、阿里／騰訊滑塊、reCAPTCHA／hCaptcha／Turnstile 擋在前面）
 // 就算回 200，守衛讀到的也只是驗證頁、不是網站內容：不能當「讀到正常網頁」拿掉網址分數，改走無法辨識（@管理員人工看，不刪不踢）。
 // 詐騙站也會故意擋一層驗證躲檢查，所以讀不到＝交給人，不是放行。

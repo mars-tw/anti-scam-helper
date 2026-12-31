@@ -1,4 +1,4 @@
-// 士軒 2026-11-13 13:26：flyn.co 短網址＋短網址落地別群邀請（刪文＋標注、高風險警告、再犯窄例外踢人）。資料全假；loopback 假 LINE／LLM；不連外網。
+// 維護者 2026-11-13 13:26：flyn.co 短網址＋短網址落地別群邀請（刪文＋標注、高風險警告、再犯窄例外踢人）。資料全假；loopback 假 LINE／LLM；不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from './hao-fixture.mjs';
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from './tao-fixture.mjs';
 import { SHORTENERS, makeRuleScorer } from '../guard/rules.mjs';
 import { lureGroupCategory } from '../guard/fake-brand-group.mjs';
 import { urlKind } from '../guard/notify-rules.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -96,7 +96,7 @@ async function runGuard(opts = {}) {
       kickCleanup: { enabled: false }, ...opts.config,
     };
     opts.setup?.(dir, config);
-    config.groupPolicies = haoPolicies(config.groupPolicies); // 線上 Hao 三群由 config autoKick=false 指定（真實 ID 不放 git）
+    config.groupPolicies = taoPolicies(config.groupPolicies); // 線上 Tao 三群由 config autoKick=false 指定（真實 ID 不放 git）
     const cfgPath = join(dir, 'guard.config.json'); writeFileSync(cfgPath, JSON.stringify(legacyNotice1214(config)));
     child = spawn(process.execPath, ['--import', NET_MOCK, 'guard/guard.mjs', cfgPath], {
       cwd: ROOT, env: { ...process.env, LINEJS_TOKEN: 'test', LINEJS_URL: `ws://127.0.0.1:${wss.address().port}`, GUARD_NO_KICK_FILE: join(dir, 'no-kick'), GUARD_NO_KICK_CHATS_FILE: join(dir, 'no-kick-chats'), FLYN_FETCH_LOG: fetchLog },
@@ -131,7 +131,7 @@ const kc = (...chats) => ({ shortUrlGroupInvite: { kickChats: chats } });
 const flagOn = (dir) => writeFileSync(join(dir, 'no-kick'), '1');
 const seeded = (key = 'cA pRegular', extra = {}) => (dir) => writeFileSync(join(dir, 'logs', 'short-group-invite-warnings.json'), JSON.stringify({ [key]: { at: Date.now() - 60_000, kickWarned: true, count: 1, ...extra } }));
 const chain = (...fns) => (dir, cfg) => fns.forEach((fn) => fn(dir, cfg));
-const HAO = HAO_NO_AUTO_KICK[0].chatId;
+const TAO = TAO_NO_AUTO_KICK[0].chatId;
 const deleted = (id) => (r) => hasLog(r, 'short-group-invite-deleted', id);
 // 既有 11/12「同一人同一分鐘」規則優先：警告後 60 秒內（以第一則 createdAt 起算）的再貼文會被 same-minute 刪除、不踢。
 // 要測踢人例外，第一則 createdAt 必須是「送出當下往前 90 秒」（ageMs），第二則用送出當下（>60 秒、也晚於警告時間）。
@@ -225,11 +225,11 @@ test('S5a warnOnly（已預先有警告）：只標、不刪、不踢、不記�
   assert.ok(!hasLog(r, 'short-group-invite-warned'));
   assert.equal(parsed(r)['cA pRegular'].count, 1);
 });
-test('S5b Hao 群（放進 kickChats、已有警告）：刪＋標注、不踢', async () => {
-  const r = await runGuard({ ...DUAL, extraChannels: [HAO], config: { shortUrlGroupInvite: { kickChats: [HAO] }, groupPolicies: { [HAO]: { kickMode: 'notify' } }, notify: notifyCfg({ chats: ['cA', 'cB', HAO] }) }, setup: seeded(`${HAO} pRegular`), live: [m('s2', { channelId: HAO, text: S1 })], done: deleted('s2') });
+test('S5b Tao 群（放進 kickChats、已有警告）：刪＋標注、不踢', async () => {
+  const r = await runGuard({ ...DUAL, extraChannels: [TAO], config: { shortUrlGroupInvite: { kickChats: [TAO] }, groupPolicies: { [TAO]: { kickMode: 'notify' } }, notify: notifyCfg({ chats: ['cA', 'cB', TAO] }) }, setup: seeded(`${TAO} pRegular`), live: [m('s2', { channelId: TAO, text: S1 })], done: deleted('s2') });
   assert.equal(r.deletes.length, 1); assert.equal(r.removes.length, 0);
   assert.equal(blocked(r).reason, 'recorded-kick-note');
-  assert.equal(parsed(r)[`${HAO} pRegular`].count, 2);
+  assert.equal(parsed(r)[`${TAO} pRegular`].count, 2);
 });
 for (const [label, config, fields] of [
   ['learnOnly', { groupPolicies: { cA: { learnOnly: true } } }, {}],

@@ -5,10 +5,10 @@ import { expandUrlSafe } from "../guard/shop.mjs";
 import { visionVerdict, isFakeGroupImage } from "../guard/policy.mjs";
 
 test("機器人名字：句首叫名字直接接指令也算", () => {
-  const bot = makeNameMatcher(["喵嗚"], { botName: true });
-  assert.equal(bot("喵嗚查詢現任美國總統資料", []), true);
-  assert.equal(bot("喵嗚幫我查", []), true);
-  assert.equal(bot("我家貓會喵嗚叫", []), false);
+  const bot = makeNameMatcher(["小喵"], { botName: true });
+  assert.equal(bot("小喵查詢現任美國總統資料", []), true);
+  assert.equal(bot("小喵幫我查", []), true);
+  assert.equal(bot("我家貓會小喵叫", []), false);
 });
 test("真人名字不受影響：名字後直接接動詞不算", () => {
   const owner = makeNameMatcher(["阿華"]);

@@ -1,4 +1,4 @@
-// 12/7 網路模擬（僅供測試，資料全為假）：士軒「這種詐騙格式吸收一下，在生魚片群」。
+// 12/7 網路模擬（僅供測試，資料全為假）：維護者「這種詐騙格式吸收一下，在美食館群」。
 // 線上主機（德國機房）連 is.gd 都被 Cloudflare 擋：短網址本身和官方查詢 API（forward.php）都回 403＋cf-mitigated: challenge。
 // 預設照這樣模擬；MOCK_ISGD=open 時改成台灣桌機看到的樣子（301 到別的 LINE 群組邀請）。禁止真實外網，沒列到的主機一律連不上。
 import dns from 'node:dns/promises';

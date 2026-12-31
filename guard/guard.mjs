@@ -58,6 +58,7 @@ import { probeInviteShortUrl, impersonationInviteIsGroupy, shouldDeferImpersonat
 import { shortUrlExpandOutcome, shortUrlNormalLanding, SHORT_URL_RULE_NAMES, unresolvedShortReportLine, classifySusExpandLanding } from "./short-url-outcome.mjs";
 import { EXPAND_ONLY_DOMAINS, expandOnlyUrl } from "./expand-only-hosts.mjs";
 import { WELL_KNOWN_REDIRECTORS, categoriesAfterBenignLanding, isExcludedWellKnownHost, isLineInviteUrl, isWellKnownRedirector, isWellKnownSite, knownSiteLandingMeta, skipKnownSiteLanding } from "./well-known-sites.mjs";
+import { allowNotes } from "./allowlists.mjs";
 import { fakeBrandGroupInvite, lureGroupCategory, minerHardwareGroup } from "./fake-brand-group.mjs";
 import { TEXT_SHORT_INVITE, shortInviteUrls, textShortInviteDecision } from "./text-short-invite.mjs";
 import { KNOWN_SCAM_INVITE, hasKnownScamInvite, normalizeInviteTickets } from "./known-scam-invite.mjs";
@@ -107,9 +108,9 @@ if (!token) {
 // 受保護名字（暱稱，config.protectedNames）：永遠不踢、不刪文。
 const nameGuard = makeNameGuard(config.protectedNames ?? []);
 // kickMode："kick"（預設）照常踢；"notify"：踢人改成只發通知。
-// 每群覆寫 groupPolicies[id].kickMode="kick" 仍有效。killSwitch、GUARD_NO_KICK／GUARD_NO_KICK_CHATS、Hao 三群 kickNote 一律改成 notify。
+// 每群覆寫 groupPolicies[id].kickMode="kick" 仍有效。killSwitch、GUARD_NO_KICK／GUARD_NO_KICK_CHATS、Tao 三群 kickNote 一律改成 notify。
 // 11/06 起 allChats／forceScopeKick／冒名升級／kickWithInvite／購物再犯都不能繞過 notify。
-// 士軒 11/13：short-lineoa 逐筆踢人授權（chatId＋messageId＋senderId）。只由 handleShortLineOa 發放，用完（finally）或逾時即失效；不是全域開關，也不改 chatKickMode／config。
+// 維護者 11/13：short-lineoa 逐筆踢人授權（chatId＋messageId＋senderId）。只由 handleShortLineOa 發放，用完（finally）或逾時即失效；不是全域開關，也不改 chatKickMode／config。
 const kickExceptions = new Map();
 const KICK_EXCEPTION_TTL_MS = 60_000;
 const kickExceptionKey = (chatId, messageId, senderId) => `${chatId} ${messageId} ${senderId}`;
@@ -127,7 +128,7 @@ const whitelist = armed.protectedInfo.ids;
 const logDir = resolve(dirname(configPath), config.logDir ?? "logs");
 mkdirSync(logDir, { recursive: true });
 {
-  // 不自動踢名單改由 config groupPolicies[id].autoKick=false 指定（真實群 ID 不放 git；Grok Bot 11/29 10:43）。
+  // 不自動踢名單改由 config groupPolicies[id].autoKick=false 指定（真實群 ID 不放 git；審查者 11/29 10:43）。
   const noAutoKick = noAutoKickEntries(config.groupPolicies);
   console.log(`不自動踢（kickNote）：${noAutoKick.length ? noAutoKick.map((entry) => `${entry.label} ${entry.kickNote}`).join("；") : "（config 未指定 autoKick=false 的群）"}`);
 }
@@ -155,7 +156,7 @@ const chat = {
   dailyTotal: 200,
   maxQuestionChars: 200,
   scope: "這個社群的規則、活動與公告，防詐騙與網路安全的常識，以及簡單的生活常識問答",
-  allowedLinkDomains: ["165.npa.gov.tw"],
+  allowedLinkDomains: [], // 回覆裡預設不留任何網址；要保留的網域自己填
   refusal: "這個我沒辦法幫忙喔🙏 我只回答社群相關的問題和防詐騙問題。",
   // 社群須知：小助手回答時當作事實引用。依自己的社群修改。
   facts: [
@@ -194,7 +195,7 @@ const mediaLearnChats = new Set([...learnExt, ...scanNotify]);
 // 只警告的群：不踢、不刪，只發警告通知（見 policy.mjs warnOnlyChats）。
 const warnOnly = warnOnlyChats(groupPolicies);
 /** 這個群不能刪訊息／踢人：本帳號不是管理員（noDeleteChats）或設成只警告。 */
-// 審查 11/5 21:49：kickScope.excludeChats（熊群／只學習群）一律不刪不踢，所有刪文路徑都走這個閘。
+// 審查 11/5 21:49：kickScope.excludeChats（D 群／只學習群）一律不刪不踢，所有刪文路徑都走這個閘。
 const excludedChat = (chatId) => (config.kickScope?.excludeChats ?? []).includes(chatId);
 const noAction = (chatId) => noDeleteChats.has(chatId) || warnOnly.has(chatId) || excludedChat(chatId);
 // noteLinks: true → 群主／管理員／受保護成員在記事本貼的連結，加進這個群自己的白名單（存 logs/note-links.json，600）；
@@ -465,7 +466,7 @@ if (memory) {
 }
 
 // 規則計分（含去空白正規化、短網址清單、假換群字眼）在 rules.mjs。
-// 士軒 11/5 18:21：已確認詐騙社群邀請碼（本機 data/scam-patterns/scam-invites.json 或設定 scamInviteTickets；不進 git）。
+// 維護者 11/5 18:21：已確認詐騙社群邀請碼（本機 data/scam-patterns/scam-invites.json 或設定 scamInviteTickets；不進 git）。
 function loadScamInviteTickets() {
   const fromConfig = normalizeInviteTickets(config.scamInviteTickets);
   let fromFile = [];
@@ -481,12 +482,12 @@ function loadScamInviteTickets() {
 }
 const scamInviteTickets = loadScamInviteTickets();
 const baseRuleScore = makeRuleScorer(config.benignDomains, { scamDomains: config.scamDomains, scamInviteTickets });
-// 士軒 11/26 21:03「一律打開連結檢查…如果是一般網站 不進行阻擋」：highRisk9 已把這則每個連結都展開、讀到內容、確認是一般網站，
+// 維護者 11/26 21:03「一律打開連結檢查…如果是一般網站 不進行阻擋」：highRisk9 已把這則每個連結都展開、讀到內容、確認是一般網站，
 // 就拿掉「只因為有網址／網址長得像短網址」加的分數（scamDomains、群邀請、QR、文字本身的詐騙字詞照算）。
 const URL_ONLY_RULES = new Set(["網址", "疑似短網址", "數字子網域短路徑", "免費子網域", "短網址", "子網域短網址"]);
 const URL_ONLY_SCORE = new Map(RULES.filter((r) => URL_ONLY_RULES.has(r.name)).map((r) => [r.name, r.score]));
 const linksReadNormal = new Map(); // `${chatId} ${messageId}` → 到期時間
-// 士軒 11/27 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」：經 highRisk9 讀過、確認沒有詐騙特徵的別群邀請（文字、短網址、QR）。
+// 維護者 11/27 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」：經 highRisk9 讀過、確認沒有詐騙特徵的別群邀請（文字、短網址、QR）。
 // 只在冒名、偽造名、股票引流、帶單老師、假名人這些詐騙特徵路徑都沒成立後才登記；之後「只因為是別群邀請／模型覆核」的刪、踢改成只通知。
 const nonScamInvites = new Map(); // `${chatId} ${messageId}` → 到期時間
 // 12/31 規則 2：上面登記的裡面，新面孔自己貼的（不是 AI／行業社群）→ 刪文不再保留，踢人照舊保留。
@@ -502,7 +503,7 @@ function markNonScamInvite(message, info = {}, action = "high-risk9-nonscam-invi
   }
   record({ action, chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, invites: info.invites, read: info.read, ...(info.newcomer ? { newcomer: true } : {}) });
 }
-// 12/14（士軒「沒有踢人」）：礦工群 lure01 先貼一則規則 0 分、兩個模型都判詐騙的盤勢引流文，20 秒後貼短網址群邀請、再貼別的社群 QR；
+// 12/14（維護者「沒有踢人」）：礦工群 lure01 先貼一則規則 0 分、兩個模型都判詐騙的盤勢引流文，20 秒後貼短網址群邀請、再貼別的社群 QR；
 // 邀請頁看起來是一般群，踢、刪都被上面的「一般群邀請」擋下，只發「請管理員確認」。改成看人：同群同一人在 senderSignalMinutes（預設 30 分鐘）內
 // 有「別則」訊息被兩個模型都判詐騙（不帶提示的覆核：0 分覆核、可疑訊息第二層），他的邀請就不算一般群邀請，照原本的刪、踢走。
 // 只看邀請之前的紀錄（先貼邀請、後貼引流文的不回頭追）。只存 messageId 與時間，不存原文；只在記憶體，重啟清空。highRisk9.senderSignalMinutes=0 關閉（上限 120）。
@@ -539,7 +540,7 @@ function nonScamInviteHeld(message, entry = {}, tag) {
   if (entry?.verdict === "IMPERSONATION" || entry?.verdict === "IMPERSONATOR") return false;
   if (names.includes(KNOWN_SCAM_INVITE) || names.includes("已知詐騙網域") || names.includes("假群組公告") || names.includes(SPLIT_MOVE_NAME)) return false;
   const senderId = message.senderId ?? entry?.senderId;
-  // 12/14：(1) 同群同一人剛有別則被兩個模型判詐騙；(2) 同一人（社群成員＝整個社群）視窗內已經貼過另一則被放行的別群邀請（士軒「同一人連續張貼的詐騙，直接踢掉」）。
+  // 12/14：(1) 同群同一人剛有別則被兩個模型判詐騙；(2) 同一人（社群成員＝整個社群）視窗內已經貼過另一則被放行的別群邀請（維護者「同一人連續張貼的詐騙，直接踢掉」）。
   const signal = senderScamSignal(message.channelId, senderId, message.messageId);
   const repeat = signal ? undefined : heldInviteBefore(message.channelId, senderId, message.messageId);
   if (signal || repeat) {
@@ -708,9 +709,7 @@ const SCAM_SYSTEM = `你是 LINE 群組的反詐騙審查員。判斷使用者�
 假搬家文也會換說法、整則不寫「群」字：例如「這裡廣告越來越多，負責人收到平台提醒，我們另外準備了一個備用的地方，新的地方與原本這裡性質相同、已事先篩選，之後重新選出負責人，是否加入完全自願」再附短網址，一樣算 SCAM。
 「假冒知名廠商或官方名義邀請入群」也是詐騙：用品牌、旅行社、銀行、官方客服、VIP 福利群的名義，附短網址或外部 LINE 社群邀請要大家加入，算 SCAM（例如「某旅行社官方福利群開放加入，點此」接短網址）。
 知名廠商通常用 LINE 官方帳號（藍勾勾、@ 開頭的 ID）；自稱知名廠商或官方，卻導向一般群組／社群邀請（line.me/ti/g、ti/g2）或個人帳號，比較可疑；有 @ 官方帳號也不代表一定安全（有未認證的假官方帳號）。
-派網（Pionex）等交易所的討論、K 線、網格／合約、獲利或虧損分享、推薦碼／邀請碼，只要沒有附網址、短網址、群組邀請或加好友 LINE ID，都是投資社群的正常聊天，算 OK。
-Muse（Meta 的 AI 助理，官方網站 muse.ai）等 AI 工具 App 內建的邀請碼分享（例如「兌換我的邀請碼，雙方各得 Muse 代幣」；這裡的代幣是 AI 使用額度，不是虛擬貨幣），連結只有官方網站或沒有連結時是正常分享，算 OK；另外附了別的網址、短網址、群組邀請或加好友 LINE ID 才照一般標準判斷。
-判斷的是「發言者本人是不是在行騙或引流」：如果發言者是在詢問、轉述或提醒別人某段內容是不是詐騙（例如「這個連結是詐騙嗎」「大家小心這種訊息」），算 OK。
+${allowNotes("textNotes")}判斷的是「發言者本人是不是在行騙或引流」：如果發言者是在詢問、轉述或提醒別人某段內容是不是詐騙（例如「這個連結是詐騙嗎」「大家小心這種訊息」），算 OK。
 第一行只能寫一個詞：SCAM（確定是詐騙）、UNSURE（可疑但不確定）或 OK（正常）。第二行寫 15 字內理由。`;
 
 // 送往雲端模型前去識別化：網址只留網域（邀請連結另標記），手機、email、帳號、LINE ID 等換代號。
@@ -767,7 +766,7 @@ async function llmVerdict(text) {
   return (await llmJudge(text)).verdict;
 }
 
-// ── 夜間備援（12/24，士軒「直接接上正式守衛」）：設定 nightFallback: { enabled, dir, judges, waitSeconds }，沒開就完全不動作。說明見 night-fallback.mjs。
+// ── 夜間備援（12/24，維護者「直接接上正式守衛」）：設定 nightFallback: { enabled, dir, judges, waitSeconds }，沒開就完全不動作。說明見 night-fallback.mjs。
 const nightCfg = { enabled: false, dir: "dot-fallback", judges: ["claude"], waitSeconds: 45, ...(config.nightFallback ?? {}) };
 const night = nightCfg.enabled === true ? new NightFallback({ dir: resolve(here, nightCfg.dir), timeoutMs: nightCfg.waitSeconds * 1000, onLate: (late) => record({ ...late, action: "night-fallback-late" }) }) : undefined;
 /**
@@ -1050,7 +1049,7 @@ function remember(message, text) {
   addToWindow(list, { id: message.messageId, at: Number.isFinite(message.createdAt) ? message.createdAt : Date.now(), name: message.senderName, line, self: isSelf(message.channelId, message.senderId) }, contextWindow());
   recent.set(message.channelId, list);
 }
-// 近期對話視窗（2026-11-20 士軒「回應用戶訊息時可以讀取2日的訊息」）：
+// 近期對話視窗（2026-11-20 維護者「回應用戶訊息時可以讀取2日的訊息」）：
 // chat.contextHours（預設 48，0＝舊行為只看 contextMessages 則數）、每群上限 chat.contextMaxMessages（預設 800 則）、
 // chat.contextStoreMaxChars（預設 120000 字）。只在記憶體。
 const contextHours = Number.isFinite(Number(chat.contextHours)) ? Number(chat.contextHours) : 48;
@@ -1106,7 +1105,7 @@ function noteSender(message) {
   recentSenders.set(message.messageId, message.senderId);
   if (recentSenders.size > 20000) recentSenders.delete(recentSenders.keys().next().value);
 }
-// 士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」：各群的群主／共同管理員名單（皇冠），由 LINE 服務 managers:list 提供（見 refreshCrown）。
+// 維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」：各群的群主／共同管理員名單（皇冠），由 LINE 服務 managers:list 提供（見 refreshCrown）。
 // LINE 服務准 @ 名單上的人（就算最近沒講話），所以名單上的人也算「可以 @」。
 const crownBook = makeCrownBook();
 const canMentionIn = (chatId) => (userId) => chatSpeakers.has(chatId, userId) || crownBook.has(chatId, userId);
@@ -1448,7 +1447,7 @@ function recordError(kind, detail) {
   try { record({ action: "error", kind, code: errorCode(kind, detail), detail: String(detail ?? "").slice(0, 120) }); } catch {}
 }
 onModelError(({ model, error, apiKeyEnv }) => recordError("model", `${model}${apiKeyEnv ? ` / ${apiKeyEnv}` : ""}：${error}`));
-// 12/7（士軒「都直接完成，這些本來就應該及時改進」）：模型冷卻狀態存檔，重啟不歸零——沒餘額的金鑰不會每次重啟就全部重打一輪、各記一筆錯誤。
+// 12/7（維護者「都直接完成，這些本來就應該及時改進」）：模型冷卻狀態存檔，重啟不歸零——沒餘額的金鑰不會每次重啟就全部重打一輪、各記一筆錯誤。
 // 檔案只有節點身分（backend|model|金鑰環境變數名稱）與時間；刪掉這個檔＝全部冷卻歸零。設定 llmCooldown.persist:false 關掉。
 const cooldownRestored = config.llmCooldown?.persist === false ? 0 : enableCooldownPersistence(join(logDir, "llm-cooldown.json"));
 if (cooldownRestored) console.error(`模型冷卻狀態已讀回：${cooldownRestored} 個模型節點還在冷卻`);
@@ -1478,7 +1477,7 @@ const kicked = new Set();
 // 真的送出踢人請求的人（聊天室＋發言者 → 時間）：他在前後 30 分鐘內的其他訊息，之後才輪到處理的也一併刪除。
 const removedAt = new Map();
 const markRemoved = (message) => { removedAt.set(`${message.channelId} ${message.senderId}`, Date.now()); if (removedAt.size > 2000) removedAt.delete(removedAt.keys().next().value); };
-// 12/14（士軒「相同的群組子群如果有相同的就不再額外進行標註回應，只需要發布一次踢人回應就可以了」）：社群成員 ID（p 開頭）整個社群共用，
+// 12/14（維護者「相同的群組子群如果有相同的就不再額外進行標註回應，只需要發布一次踢人回應就可以了」）：社群成員 ID（p 開頭）整個社群共用，
 // 踢出也是踢出整個社群。sendKick 真的送出踢人請求就記下（sent），LINE 回踢成功改成 removed，踢失敗就清掉（之後照常判）。
 // 同一個人在同社群別的子群還沒處理到的訊息：只靜默刪（deleteFollowup，前後 30 分鐘內），不再判斷、不再踢、不發文。只存成員 ID 與時間。
 const communityKicks = new Map(); // senderId（p 開頭）→ { at, state }
@@ -1585,14 +1584,14 @@ async function remove(ws, message, sourceEntry) {
   const escalate = undefined;
   // 維護者 10/26 22:59：只有「換群／假新群／假二群的群組連結或 QR」與「確認詐騙群組／假精品／假色情 PDF」才踢。
   // 其他（計分到門檻、假管理員、跨群相同、冒充負責人要匯款、短網址……）降級：踢人群改刪文＋通知（只限含群組邀請／QR），其餘只通知。
-  // 23:15：檔案內含外部群組邀請（entry.forceScopeKick）照 22:59 刪文＋踢人。11/06 起仍須該群實際為 kick（notify／旗標／Hao kickNote 下不踢）。
+  // 23:15：檔案內含外部群組邀請（entry.forceScopeKick）照 22:59 刪文＋踢人。11/06 起仍須該群實際為 kick（notify／旗標／Tao kickNote 下不踢）。
   // kickScope.allChats=true：其他可踢類別也在全部守護群生效（預設關閉；11/06 起不能繞過 notify）。
   const forced = mode === "kick" && (entry.forceScopeKick === true || config.kickScope?.allChats === true);
   if (mode === "kick" || escalate?.kick || forced) {
     const scope = kickScopeFor(message, entry, escalate?.kick ? escalate.victim : undefined);
     if (!scope.kick) {
       record({ action: "kick-out-of-scope", reason: scope.reason, chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, verdict: entry.verdict, names: entry.names });
-      // 12/5（士軒：礦工群假搬家分兩則貼）：這裡原本把人記成「已處置」（kicked），之後他貼什麼守衛都不再判——
+      // 12/5（維護者：礦工群假搬家分兩則貼）：這裡原本把人記成「已處置」（kicked），之後他貼什麼守衛都不再判——
       // 線上 12/5 04:00 第一則（公告文、沒連結）只刪不踢，第二則（短網址導向新群）因此沒被打開檢查，只被當成同一分鐘的附帶訊息刪掉，人沒踢；
       // 隔超過一分鐘的話連刪都不會刪。人還在群裡，後面的訊息要照常判（貼出群邀請就照規則踢）。
       const groupy = GROUP_INVITE.test(textOf(message) || message.noteText || "") || Boolean(message.qrContent);
@@ -1612,7 +1611,7 @@ async function remove(ws, message, sourceEntry) {
     kicked.add(`${message.channelId} ${message.senderId}`);
     return notifyAdmins(ws, { ...entry, noticeKind: undefined }, "suspect");
   }
-  // 12/4 第三輪（士軒「只有真正符合詐騙特徵才需要執行立即刪文踢人，踢人刪文時一定要告知理由」）：講不出具體理由（可踢類別／規則名稱）就不踢，只通知。
+  // 12/4 第三輪（維護者「只有真正符合詐騙特徵才需要執行立即刪文踢人，踢人刪文時一定要告知理由」）：講不出具體理由（可踢類別／規則名稱）就不踢，只通知。
   if (!hasActionReason(entry)) {
     record({ ...entry, action: "kick-suppressed", reason: "no-stated-reason" });
     kicked.add(`${message.channelId} ${message.senderId}`);
@@ -1639,7 +1638,7 @@ async function remove(ws, message, sourceEntry) {
     record({ action: "failed", code: "NO_PERMISSION", ...entry });
     return notifyAdmins(ws, entry, failedKind);
   }
-  // 士軒 11/14 11:45–11:50：刪文踢人路徑不發「處理中」預告、延遲 0，只留 done-removed（或 failed）一則。
+  // 維護者 11/14 11:45–11:50：刪文踢人路徑不發「處理中」預告、延遲 0，只留 done-removed（或 failed）一則。
   await (entry.lureKick === true ? (_notify, act) => act(false) : notifyThenAct)(() => preNotify(ws, entry, kind, { kickPreview: true }), (preNotified) => {
     const requestId = `kick${++requestSeq}`;
     pending.set(requestId, { ...entry, preNotified });
@@ -1678,7 +1677,7 @@ async function sameMinuteAfterKick(ws, entry) {
   if (config.dryRun || config.deleteMessage === false || killSwitchOn() || noAction(chatId)) return;
   const protectedSender = whitelist.has(senderId) || senderId === me || Boolean(chatAdmins.get(chatId)?.has(senderId)) || isSelf(chatId, senderId) || nameGuard.protects(origin) || Boolean(origin.senderRole);
   if (!cleanupAllowed({ chatId, senderId, excludeChats: config.kickScope?.excludeChats ?? [], warnOnly, learnOnly, protectedSender })) return;
-  // 反詐 11/14 提案，Grok Bot 06:53 准開工：帳號限制冷卻中不再挑新目標。
+  // 反詐 11/14 提案，審查者 06:53 准開工：帳號限制冷卻中不再挑新目標。
   if (deletePacer.coolingDown()) return record({ action: "kick-same-minute-skipped", reason: "account-cooldown", chatId, senderId, pairedWith: messageId });
   const anchor = { chatId, senderId, messageId, createdAt: origin.createdAt };
   const skip = (m) => {
@@ -1727,7 +1726,7 @@ async function cleanupAfterKick(ws, entry) {
 const COMBO_WINDOW_MS = 120_000;
 const comboLog = new Map(); // 聊天室＋發言者 → [{ messageId, at, invite }]
 const comboHandled = new Map(); // 聊天室＋發言者 → 處理時間（10 分鐘內不重複處理）
-// 士軒 11/4：同人前後 2 分鐘「帶單語意」→ 接續 LINE@／OA QR 也算帶單老師引流。
+// 維護者 11/4：同人前後 2 分鐘「帶單語意」→ 接續 LINE@／OA QR 也算帶單老師引流。
 const bandanLureLog = new Map(); // 聊天室＋發言者 → { at, text }
 function noteBandanLure(message, text) {
   if (!hasBandanLure(text)) return;
@@ -1809,7 +1808,7 @@ async function checkImpersonationInvite(ws, message, { invite, strictInvite = in
   if (comboLog.size > 2000) comboLog.delete(comboLog.keys().next().value);
   const invites = list.filter((item) => item.invite);
   if (invites.length === 0) return false;
-  // 士軒 11/10：同一則訊息只處理一次（chatId＋messageId）。
+  // 維護者 11/10：同一則訊息只處理一次（chatId＋messageId）。
   if (noticeSeenBefore(message.channelId, message.messageId, "combo") === true) { record({ action: "impersonation-invite-duplicate", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId }); return true; }
   if (Date.now() - (comboHandled.get(key) ?? 0) < 600_000) {
     // 同一人連發、後一則晚一步才判到：等前一輪踢完，再把這則一併刪掉（只刪已被踢的人）。
@@ -1847,7 +1846,7 @@ const avatarPending = new Map();
 const fakeAdminNotified = new Map(); // 聊天室＋發言者 → 上次通知時間
 const darkNickNotified = new Map(); // 10/30 A／B 暗稱／＠群管：聊天室＋發言者 → 上次通知時間
 const fakeAdminLogged = new Map(); // 聊天室＋發言者 → 上次記錄時間
-// 士軒 11/10 08:50「每次對方發出就標」：群內通知只依「同一則訊息」去重（chatId＋messageId），不再依同一人、同一短網址或假冒管理員冷卻跳過。
+// 維護者 11/10 08:50「每次對方發出就標」：群內通知只依「同一則訊息」去重（chatId＋messageId），不再依同一人、同一短網址或假冒管理員冷卻跳過。
 const noticedMessages = new Map(); // 聊天室＋messageId → 第一次處理時間
 /** 這則訊息是否已處理過通知（第一次呼叫時登記並回 false）。沒有 messageId 回 undefined（呼叫端改用舊冷卻）。 */
 function noticeSeenBefore(chatId, messageId, scope = "notice") {
@@ -1892,7 +1891,7 @@ function fakeAdminExcluded(message) {
   return false;
 }
 /** 依暱稱與（已快取的）頭像判定；被排除的人回 undefined。 */
-/** 士軒 11/27 12:07：冒名暱稱字樣只認「管理員」「小編」（Grok Bot 11/29 10:43 裁定：不論收窄開關，冒名判斷一律不認小幫手／客服／官方／群主／admin 等其他字樣）。
+/** 維護者 11/27 12:07：冒名暱稱字樣只認「管理員」「小編」（審查者 11/29 10:43 裁定：不論收窄開關，冒名判斷一律不認小幫手／客服／官方／群主／admin 等其他字樣）。
  *  analyzeName 的 staff 訊號另供一般計分（rules.mjs）使用，那裡不動。 */
 function fakeAdminSignals(message) {
   const { signals } = analyzeName(message.senderName);
@@ -1992,7 +1991,7 @@ function kickGroupDualScamDelete(ws, message, entry, text, via) {
   return deleteOnly(ws, message, de, "kick-group-dual-scam", "suspect");
 }
 
-// ── 12/24 拆開貼的假換群、冒用管理員名字的同一波（規則與士軒原話見 split-move.mjs）──────────
+// ── 12/24 拆開貼的假換群、冒用管理員名字的同一波（規則與維護者原話見 split-move.mjs）──────────
 // 前兩條都只刪文、不踢人；只警告、沒有刪除權限、停刪的群改成講一次「這是詐騙」。12/25 起冒用管理員名字的連人踢（規則三，見 impersonatorMoveKick）。
 const splitMoveCfg = splitMoveConfig(config.splitMove);
 const splitMoves = makeSplitMoveLedger({ windowMs: splitMoveCfg.windowMs });
@@ -2019,7 +2018,7 @@ function lookalikeStranger(message) {
 }
 /**
  * 規則二：冒用名字的帳號，那則前後視窗內有他確認過的假換群 → 同一分鐘清理、整波刪文、踢出後補刪不被名字暫緩。
- * 沒有假換群照舊暫緩（士軒「需要有假換群才踢，因為有誤判過」）；其他刪文路徑也照舊（11/27：偽造名本身不連刪）。
+ * 沒有假換群照舊暫緩（維護者「需要有假換群才踢，因為有誤判過」）；其他刪文路徑也照舊（11/27：偽造名本身不連刪）。
  */
 function lookalikeMoveSender(message) {
   return splitMoveCfg.enabled && lookalikeStranger(message) !== undefined && splitMoves.moved({ chatId: message.channelId, senderId: message.senderId, at: messageTime(message) });
@@ -2060,7 +2059,7 @@ async function splitMoveFinish(ws, message) {
   return true;
 }
 
-// ── 規則三（士軒 12/25「改成『冒用管理員名字＋確認是假換群』就連人一起踢」「記事本也要確認」）──
+// ── 規則三（維護者 12/25「改成『冒用管理員名字＋確認是假換群』就連人一起踢」「記事本也要確認」）──
 const NOTE_KICK_WAIT_MS = 7 * 86_400_000; // 只貼記事本、沒說過話的冒名帳號：這段時間內他一開口就踢
 /** 同一個社群裡守衛守護的聊天室（社群成員 ID 整個社群共用，踢出也是踢出整個社群）。 */
 const communityChats = (chatId) => [...new Set([chatId, ...notifyChats])].filter((id) => squareOf(id) === squareOf(chatId));
@@ -2176,7 +2175,7 @@ async function checkFakeAdmin(ws, message, text) {
   const now = Date.now();
   const entry = { chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, senderName: message.senderName, ...(text ? contentRef(text) : { contentType: message.contentType }), verdict: "FAKE_ADMIN", names: ["假冒管理員", ...fa.labels] };
   if (fa.fake && (risky || fa.strong)) {
-    // 士軒 11/10「每次對方發出就標」：同一則訊息（chatId＋messageId）只處理一次；同一人新的一則照標，不再依同一人冷卻跳過。
+    // 維護者 11/10「每次對方發出就標」：同一則訊息（chatId＋messageId）只處理一次；同一人新的一則照標，不再依同一人冷卻跳過。
     if (noticeSeenBefore(message.channelId, message.messageId, "fake-admin") === true) {
       record({ action: "fake-admin-duplicate", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId });
       return true;
@@ -2185,7 +2184,7 @@ async function checkFakeAdmin(ws, message, text) {
     fakeAdminNotified.set(key, now);
     if (fakeAdminNotified.size > 2000) fakeAdminNotified.delete(fakeAdminNotified.keys().next().value);
     record({ action: "fake-admin-notify", ...entry, risky, strong: fa.strong, repeat });
-    // 士軒 11/10：假冒管理員通知沒送出（如強特徵閘擋下）→ 交給後面一般規則判斷，該標就標；不放寬閘門。
+    // 維護者 11/10：假冒管理員通知沒送出（如強特徵閘擋下）→ 交給後面一般規則判斷，該標就標；不放寬閘門。
     const sent = config.dryRun ? true : await notifyAdmins(ws, entry, "suspect");
     if (!sent) {
       record({ action: "fake-admin-notice-unsent", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId });
@@ -2216,7 +2215,7 @@ function kickScopeFor(message, entry = {}, impersonating) {
     shortLineOaKick: entry.shortLineOaKick === true && entry.shortLineOa === true,
     shortGroupInviteKick: entry.shortGroupInviteKick === true && entry.shortGroupInvite === true,
     stockLureKick: entry.stockLureKick === true && entry.stockLure === true,
-    // 士軒 11/14 11:45–11:50
+    // 維護者 11/14 11:45–11:50
     lureKick: entry.lureKick === true && entry.lureKickRule === true,
     forgedFollowupKick: entry.forgedFollowupKick === true && entry.forgedFollowupException === true,
   });
@@ -2256,8 +2255,8 @@ async function punishImpersonationInvite(ws, message, victim, replyTo, targets, 
     record({ action: "failed", code: "NO_PERMISSION", ...entry });
     return notifyAdmins(ws, entry, "failed", { force: true });
   }
-  // 士軒 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」（含 Hao 三群）：冒名／自稱小幫手＋外部邀請，經確認屬五類 → 刪＋踢。
-  // 原因（11/27 07:01、07:13）：這條路徑的踢人只看 chatKickMode＝kick（Hao 禁踢群、只通知群永遠 notify），不認 high-risk9 的「經確認五類」例外，所以只刪不踢。
+  // 維護者 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」（含 Tao 三群）：冒名／自稱小幫手＋外部邀請，經確認屬五類 → 刪＋踢。
+  // 原因（11/27 07:01、07:13）：這條路徑的踢人只看 chatKickMode＝kick（Tao 禁踢群、只通知群永遠 notify），不認 high-risk9 的「經確認五類」例外，所以只刪不踢。
   let fiveCat;
   const narrow = hr9Narrow();
   if (groupy && (narrow || !kick)) {
@@ -2291,9 +2290,9 @@ async function punishImpersonationInvite(ws, message, victim, replyTo, targets, 
       kicked.add(`${message.channelId} ${message.senderId}`);
       markRemoved(message);
       const requestId = `kick${++requestSeq}`;
-      // 12/10：冒名＋外部邀請／QR 踢人也算 9 分以上詐騙（士軒 11/26「冒充管理員是9.9分詐騙」）：踢完不發「已移出」、刪光他的訊息（見 member:removed）。
+      // 12/10：冒名＋外部邀請／QR 踢人也算 9 分以上詐騙（維護者 11/26「冒充管理員是9.9分詐騙」）：踢完不發「已移出」、刪光他的訊息（見 member:removed）。
       pending.set(requestId, { ...entry, preNotified: true, nineKick: true, ...(fiveCatKick ? { fiveCatKick: true } : {}), ...(scope.kick ? { kickCategory: scope.category } : {}) });
-      // 五類補丁：逐筆授權（chatId＋messageId＋senderId），只略過 GUARD_NO_KICK_CHATS／Hao kickNote／kickMode-notify，其餘關卡（kill switch、受保護 ID、名稱暫緩）照舊。
+      // 五類補丁：逐筆授權（chatId＋messageId＋senderId），只略過 GUARD_NO_KICK_CHATS／Tao kickNote／kickMode-notify，其餘關卡（kill switch、受保護 ID、名稱暫緩）照舊。
       const exceptionKey = kickExceptionKey(message.channelId, replyTo, message.senderId);
       if (fiveCatKick) kickExceptions.set(exceptionKey, Date.now() + KICK_EXCEPTION_TTL_MS);
       // kickSent＝已送出請求（尚未等 API）；真正踢成記 removed，失敗記 kickFailed／failed。
@@ -2377,7 +2376,7 @@ async function checkScamShop(ws, message, rawText) {
   saveShopOffenses();
   const scope = kickScopeFor(message, { names: entry.names, verdict: "SCAM", review: entry.review });
   // 10/26 23:47：假精品「確認」（高仿／1:1 字眼＋連結＋兩層都 SCAM）第一次就刪文＋踢，不等再犯。
-  // 要踢的群：該群實際為 kick。11/06 起 allChats／kickRepeat 不能繞過 notify、旗標或 Hao kickNote。
+  // 要踢的群：該群實際為 kick。11/06 起 allChats／kickRepeat 不能繞過 notify、旗標或 Tao kickNote。
   const shopKickAllowed = chatKickMode(message.channelId) === "kick";
   const kick = shopKickAllowed && !neverKick(message) && scope.kick && scope.category === KICK_FAKE_LUXURY;
   record({ action: repeat ? "scam-shop-repeat" : "scam-shop-first", ...entry, kick, ...(shopKickAllowed && !kick ? { kickScope: scope.reason ?? "not-fake-luxury" } : {}) });
@@ -2507,7 +2506,7 @@ async function checkUnrecognizedLink(ws, message, text) {
     chmodSync(file, 0o600);
   } catch (error) { recordError("unrecognized-report", error.message); }
   if (config.dryRun) { record({ action: "unrecognized-link-dry-run", chatId: message.channelId, messageId: message.messageId }); return true; }
-  // 士軒 11/26 13:49「無法辨識的一律@管理員人工審核」：不刪、不貼「已先刪除」留言，改 @管理員人工審核（highRisk9.unrecognizedReview.enabled=false 回舊行為）。
+  // 維護者 11/26 13:49「無法辨識的一律@管理員人工審核」：不刪、不貼「已先刪除」留言，改 @管理員人工審核（highRisk9.unrecognizedReview.enabled=false 回舊行為）。
   if (hr9.enabled && hr9.unrecognizedReview.enabled) { await hr9Review(ws, message, text, kind, { short: isShortLinkUrl(url) }); return true; }
   // 先引用回覆（不含連結，結尾（AI代理）），再刪那則（刪了就引用不到）。
   if (gateSend({ chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, names: [] }, "unrecognized-reply")) await sendNotice((frame) => call(ws, frame), { chatId: message.channelId, text: scrubNotice(UNRECOGNIZED_REPLY, blockedWords), mentions: [], replyTo: message.messageId }).catch(() => undefined);
@@ -2521,7 +2520,7 @@ async function checkUnrecognizedLink(ws, message, text) {
   return true;
 }
 
-// 士軒 11/4 20:26：帶單老師 LINE@／官方帳號引流。11/5 19:57 起：踢人模式的群＋過 strong-gate → 走一般踢人流程 remove()；其餘照舊；刪文超出現行「一般連結只評分」，獨立開關預設關（只通知）。excludeChats（熊群）比照其他刪文路徑不刪。
+// 維護者 11/4 20:26：帶單老師 LINE@／官方帳號引流。11/5 19:57 起：踢人模式的群＋過 strong-gate → 走一般踢人流程 remove()；其餘照舊；刪文超出現行「一般連結只評分」，獨立開關預設關（只通知）。excludeChats（D 群）比照其他刪文路徑不刪。
 const bandanLineOaCfg = { enabled: true, deleteMessage: false, probePage: true, ...(config.bandanLineOa ?? {}) };
 async function handleBandanLineOa(ws, message, text, { qrContent, vision = false, expandedUrl } = {}) {
   if (bandanLineOaCfg.enabled === false || neverKick(message) || isStaff(message) || message.senderId === me) return false;
@@ -2545,7 +2544,7 @@ ${contextText}`);
       if (probe) entry.oaProbe = { verified: probe.verified, friends: probe.friends, lowFriends: probe.lowFriends };
     }
   }
-  // 熊群等 kickScope.excludeChats：比照 unrecognized 刪文路徑，不刪（仍可通知；learnOnly 另擋）。
+  // D 群等 kickScope.excludeChats：比照 unrecognized 刪文路徑，不刪（仍可通知；learnOnly 另擋）。
   const excludeChat = (config.kickScope?.excludeChats ?? []).includes(message.channelId);
   const gate = outboundGate({ ...entry, score: entry.score ?? 0 }, { text, qrContent: qrContent ?? message.qrContent }, { enabled: true });
   const act = bandanLineOaAction({
@@ -2618,10 +2617,10 @@ export function bandanDeletePlan({ deleted, priorMessageId }) {
   return { markCanKick: !!deleted, kickFailed: !deleted, deletePrior: !!deleted && !!priorMessageId };
 }
 
-// 士軒 11/7：假搬家圖與確認的外部邀請 QR 只刪文；不標記踢人，後續踢人路徑仍可處理。
+// 維護者 11/7：假搬家圖與確認的外部邀請 QR 只刪文；不標記踢人，後續踢人路徑仍可處理。
 // 11/10 審查（Grok Bot）：跳過刪文分兩類——
-//  (1) excludeChats（熊群）／learnOnly：維持只記錄，不在群裡發通知。
-//  (2) warnOnly（如上井）／本帳號非管理員（noDeleteChats）／kill switch／deleteMessage=false：改回通知管理員，不刪不踢。
+//  (1) excludeChats（D 群）／learnOnly：維持只記錄，不在群裡發通知。
+//  (2) warnOnly（如範例）／本帳號非管理員（noDeleteChats）／kill switch／deleteMessage=false：改回通知管理員，不刪不踢。
 //  受保護發文者一律只記錄。
 /** 11/27 09:01：只因「別群邀請／邀請 QR／模型覆核」要刪的路徑；這則已確認是沒有詐騙特徵的一般群 → 不刪，改走既有通知（同 warnOnly 的通知）。
  *  excludeChats／learnOnly／受保護發文者仍交給 deleteOnly 原本的只記錄處理。 */
@@ -2661,10 +2660,10 @@ async function deleteOnlyOnce(ws, message, entry, tag, fallbackKind, wave) {
     return;
   }
   let answer = { type: "error", code: "NOT_SENT" };
-  // 反詐 11/14 提案，Grok Bot 06:53 准開工：同分鐘連鎖清理不逐則預告／逐則 done-deleted，整波結束由錨點端合併成一則（notifySameMinuteBatch）。
+  // 反詐 11/14 提案，審查者 06:53 准開工：同分鐘連鎖清理不逐則預告／逐則 done-deleted，整波結束由錨點端合併成一則（notifySameMinuteBatch）。
   // 只有整波（wave）才合併；單則晚到的同分鐘訊息維持原本逐則預告＋done-deleted（每則都標）。
   const sameMinute = tag === "same-minute" && Boolean(wave);
-  // 士軒 11/14 11:45–11:50：lureSingleNotice 不發 link-delete 預告，只發 done-deleted。
+  // 維護者 11/14 11:45–11:50：lureSingleNotice 不發 link-delete 預告，只發 done-deleted。
   const preNotice = !sameMinute;
   const lureQuiet = entry.lureSingleNotice === true;
   const quietDelete = entry.quietDelete === true; // 冒名後續不加公告；不影響 lure 的 done-deleted
@@ -2682,7 +2681,7 @@ async function deleteOnlyOnce(ws, message, entry, tag, fallbackKind, wave) {
     if (deleted && (entry.forgedNameDelete === true || tag === "forged-name" || tag === "forged-name-repost" || tag === "forged-name-followup")) rememberForgedFollowup(message);
   } catch {}
   const anchor = deleted && tag !== "same-minute" ? rememberDeletionAnchor(message) : undefined;
-  if (anchor && entry.lureSingleNotice === true) anchor.silent = true; // 士軒 11/14 11:45–11:50：整波只刪不通知
+  if (anchor && entry.lureSingleNotice === true) anchor.silent = true; // 維護者 11/14 11:45–11:50：整波只刪不通知
   if (anchor && (entry.forgedNameDelete === true || quietDelete)) anchor.silent = true; // 冒名後續：不加整波公告
   if (sameMinute && wave) {
     if (deleted) wave.deleted += 1;
@@ -2693,7 +2692,7 @@ async function deleteOnlyOnce(ws, message, entry, tag, fallbackKind, wave) {
   if (!deleted && !gateHeld(answer)) {
     recordError("delete", answer.code);
     record({ action: "kickFailed", code: answer.code, phase: "delete", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId });
-    if (entry.lureSingleNotice === true && answer.code === "MESSAGE_DELETE_FAILED") lureDeferReport(entry.chatId, entry.messageId, entry.senderId); // 士軒 11/14 11:45–11:50
+    if (entry.lureSingleNotice === true && answer.code === "MESSAGE_DELETE_FAILED") lureDeferReport(entry.chatId, entry.messageId, entry.senderId); // 維護者 11/14 11:45–11:50
     if (!sameMinute) await notifyAdmins(ws, entry, "link-delete-failed", { force: true });
   }
   await deleteAnchorNeighbors(ws, anchor);
@@ -2711,7 +2710,7 @@ async function deleteScamLink(ws, message, entry) {
 function confirmedFakeLuxury(message, entry) {
   try { return kickScopeFor(message, entry).category === KICK_FAKE_LUXURY; } catch { return false; }
 }
-/** 通知上顯示的詐騙評分：照士軒 11/5「確認的強特徵有效分數拉到至少 6 分」（strong-gate.mjs effectiveScore），已知詐騙網域／邀請碼也算；其餘照規則分數。 */
+/** 通知上顯示的詐騙評分：照維護者 11/5「確認的強特徵有效分數拉到至少 6 分」（strong-gate.mjs effectiveScore），已知詐騙網域／邀請碼也算；其餘照規則分數。 */
 function noticeScore(entry) {
   let feature;
   try { feature = strongFeature(entry, contentFor(entry?.messageId)); } catch { feature = undefined; }
@@ -2727,16 +2726,16 @@ async function deleteScamLinkOnce(ws, message, entry) {
     return notifyAdmins(ws, entry, "link-score");
   }
   // 23:01：一般連結（不是 LINE 群組邀請、不是 QR）只在群裡列出「可能是詐騙」的評分，不刪不踢。
-  // 士軒 11/4：帶單老師 LINE@ 刪文例外（超出現行一般連結只評分；由 bandanLineOa.deleteMessage 控）。
-  // 12/5（士軒「假精品…為什麼詐騙評分這麼低」）：確認假精品不是「一般連結」。10/26 22:59 假精品是可處置類別、23:47 定義
+  // 維護者 11/4：帶單老師 LINE@ 刪文例外（超出現行一般連結只評分；由 bandanLineOa.deleteMessage 控）。
+  // 12/5（維護者「假精品…為什麼詐騙評分這麼低」）：確認假精品不是「一般連結」。10/26 22:59 假精品是可處置類別、23:47 定義
   // 「高仿／1:1 字眼＋連結＋兩層都 SCAM」＝確認假精品；但規則分數只有 3～4 分、到不了 6 分，走到這裡又被當一般連結降成只貼評分
   // （線上 12/1、12/4 兩則都只貼「詐騙評分 4 分／3 分」、沒刪）。確認假精品照原決策刪文並公告理由（這裡只刪不踢；踢人仍只走既有路徑）。
   const fakeLuxury = confirmedFakeLuxury(message, entry);
   if (fakeLuxury) entry = { ...entry, kickCategory: KICK_FAKE_LUXURY };
-  // 12/31 規則 1：黑名單網域／邀請碼不是「一般連結」（回測：Codex 群同一個黑名單網址一個月貼了 19 次，兩個模型都判詐騙，都只貼評分沒刪）。
+  // 12/31 規則 1：黑名單網域／邀請碼不是「一般連結」（回測：A 群同一個黑名單網址一個月貼了 19 次，兩個模型都判詐騙，都只貼評分沒刪）。
   const blacklisted = hr9.enabled && hr9.blacklistDelete && !killSwitchOn() && (entry.names ?? []).some((n) => n === KNOWN_SCAM_DOMAIN || n === KNOWN_SCAM_INVITE);
   if (config.kickScope?.ordinaryLinkScoreOnly !== false && !fakeLuxury && !blacklisted && !GROUP_INVITE.test(textOf(message) || message.noteText || "") && !message.qrContent && !(entry.names ?? []).includes("短網址導向群組邀請") && !(entry.names ?? []).includes(BANDAN_LINE_OA)) {
-    // 反詐 11/14 提案，Grok Bot 06:53 准開工：只加欄位，標出這筆是被「只評分」降級的，decision 為原決策。
+    // 反詐 11/14 提案，審查者 06:53 准開工：只加欄位，標出這筆是被「只評分」降級的，decision 為原決策。
     record({ action: "link-score-only", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, score: entry.score, names: entry.names, verdict: entry.verdict, review: entry.review, downgraded: "link-score-only", decision: entry.action ?? "delete" });
     return notifyAdmins(ws, entry, "link-score");
   }
@@ -2755,7 +2754,7 @@ async function deleteScamLinkOnce(ws, message, entry) {
   if (deleted) { markSelfCanKick(entry.chatId, "scam-link-deleted"); await notifyAdmins(ws, entry, "done-deleted", { force: true }); }
   record({ action: deleted ? "scam-link-deleted" : "scam-link-delete-failed", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, notified, code: deleted ? undefined : answer.code });
   if (!deleted && !gateHeld(answer)) {
-    // 12/31 規則 1：黑名單刪不掉（例如派網，本帳號不是管理員）→ 照舊發 9.9 分通知（已登記的由 hr9Finish 發、@管理員），沒登記的照舊貼評分；不試第二次。
+    // 12/31 規則 1：黑名單刪不掉（例如交易群，本帳號不是管理員）→ 照舊發 9.9 分通知（已登記的由 hr9Finish 發、@管理員），沒登記的照舊貼評分；不試第二次。
     if (blacklisted) {
       blacklistFailed.add(deletionKey(entry.chatId, entry.messageId));
       if (blacklistFailed.size > 5000) blacklistFailed.delete(blacklistFailed.values().next().value);
@@ -2832,7 +2831,7 @@ async function scanNotifyMessage(ws, message) {
   if (result.verdict !== "SKIP" && (result.score > 0 || result.verdict !== "OK")) {
     record(withLogDecision({ scanNotify: true, ...entry, decision: scanNotifyDecision(result.action) }, "none"));
   }
-  // 10/26：「直接通知」的文字規則（例如代償借貸＋私下聯絡、收購門號；不含要累積分數的）在這類群也算，只發通知；提到派網沒附連結不算。
+  // 10/26：「直接通知」的文字規則（例如代償借貸＋私下聯絡、收購門號；不含要累積分數的）在這類群也算，只發通知；提到Pionex沒附連結不算。
   if (!(result.kick || result.action === "delete" || result.action === "notice") && !exchangeTextNoLink(text)) {
     const direct = directNotifyNames(text, { verdict: result.verdict, review: result.review, protectedSender: neverKick(message) });
     if (direct.length) { result.action = "notice"; entry.action = "notice"; entry.fromNotifyRule = true; entry.names = [...(result.names ?? []), ...direct]; result.names = entry.names; record({ action: "notify-rule", scanNotify: true, chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, rules: direct }); }
@@ -2961,7 +2960,7 @@ async function auditImage(ws, message) {
 }
 
 async function handle(ws, message) {
-  // 士軒 11/27 11:15 生圖指令：乾淨的指令訊息不走反詐判斷（補掃到的舊指令也不補生圖）。
+  // 維護者 11/27 11:15 生圖指令：乾淨的指令訊息不走反詐判斷（補掃到的舊指令也不補生圖）。
   if (!learnOnly.has(message.channelId) && !imageGenCommand(message) && videoGenCommand(message)) { record({ action: "video-gen-skip-moderation", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, from: "handle" }); return; }
   if (!learnOnly.has(message.channelId) && imageGenCommand(message)) { record({ action: "image-gen-skip-moderation", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, from: "handle" }); return; }
   rememberContent(message);
@@ -2986,13 +2985,13 @@ async function handle(ws, message) {
   finally { handlingMessages.delete(key); lure9Deferred.delete(key); hr9Deferred.delete(key); hr9ReviewDeferred.delete(key); }
 }
 
-// 士軒 11/19 07:32（台北）：「受保護的管理員 不會惡意將名稱塞入符號或是空白鍵偽造」
-// 士軒 11/19 07:36（台北）：「還有假名人line@也要刪」
+// 維護者 11/19 07:32（台北）：「受保護的管理員 不會惡意將名稱塞入符號或是空白鍵偽造」
+// 維護者 11/19 07:36（台北）：「還有假名人line@也要刪」
 // 規則 A／C／D 都只刪不踢；真管理員、白名單、本帳號、該群管理員 ID 一律不處置。
 const forgedRepostLedger = makeForgedRepostLedger({ windowMs: Number(config.forgedNameDelete?.repostWindowMs) > 0 ? Number(config.forgedNameDelete.repostWindowMs) : 30 * 60 * 1000 });
 // 11/22 Grok Bot 核准窄版：同群同一人冒名刪文成功後，視窗內後續帶餌訊息可刪（只刪不踢、不加公告）。
 const forgedFollowupLedger = makeForgedFollowupLedger({ windowMs: Number(config.forgedNameDelete?.followupWindowMs) > 0 ? Number(config.forgedNameDelete.followupWindowMs) : 30 * 60 * 1000 });
-// 士軒 11/22 18:03–18:10：礦工群冒名後續帶餌可踢；名單與活躍度皆由設定控制，預設空名單＝只刪不踢。
+// 維護者 11/22 18:03–18:10：礦工群冒名後續帶餌可踢；名單與活躍度皆由設定控制，預設空名單＝只刪不踢。
 const followupKickChats = Array.isArray(config.forgedNameDelete?.followupKickChats) ? config.forgedNameDelete.followupKickChats : [];
 const followupKickNeverUserIds = Array.isArray(config.forgedNameDelete?.followupKickNeverUserIds) ? config.forgedNameDelete.followupKickNeverUserIds : [];
 const followupKickNeverNames = Array.isArray(config.forgedNameDelete?.followupKickNeverNames) ? config.forgedNameDelete.followupKickNeverNames : [];
@@ -3162,7 +3161,7 @@ async function handleForgedNameDelete(ws, message, text, { qrContent } = {}) {
   else if (bait.shortUrl && forgedRepostLedger.due({ senderId: message.senderId, hosts: bait.hosts })) { tag = "forged-name-repost"; nameLabel = FORGED_NAME_REPOST_NAME; }
   else if (forgedFollowupHit(message, text, qr)) { tag = "forged-name-followup"; nameLabel = FORGED_NAME_FOLLOWUP_NAME; }
   if (!tag) return false;
-  // Grok Bot 13:35 裁定：舊的 forged-name-delete 也套士軒 12:07／12:08——同名／相近名／偽造名本身不觸發刪文與連刪（規則 A、C 重貼、後續都一樣）。
+  // 審查者 13:35 裁定：舊的 forged-name-delete 也套維護者 12:07／12:08——同名／相近名／偽造名本身不觸發刪文與連刪（規則 A、C 重貼、後續都一樣）。
   // 只有兩種才處理：暱稱寫管理員／小編等字樣＋內容是搬家文；或連結（群邀請、短網址）展開後確認是五類。其餘記 forged-name-narrow-skip，交回後面的流程（五類詐騙仍由 high-risk9 內容流程判）。
   if (hr9Narrow()) {
     const staffMove = hr9StaffNick(message) && hr9MoveText(text || "");
@@ -3202,7 +3201,7 @@ async function handleOnce(ws, message, supplement) {
   const deletion = deletionKey(message.channelId, message.messageId);
   if (deletedMessages.has(deletion) || deletingMessages.has(deletion) || deleteOnlyInFlight.has(deletion) || visionInFlight.has(deletion)) return;
   // 11/12 11:16：實際開踢的群先走完既有判斷，避免窗口規則搶先刪掉原本會踢的訊息。
-  // 士軒 11/14 11:45–11:50：同人已被判引流（視窗內）→ 任何後續留言靜默刪。
+  // 維護者 11/14 11:45–11:50：同人已被判引流（視窗內）→ 任何後續留言靜默刪。
   if (lureCfgOn() && lureState.active(message.channelId, message.senderId)) { supplement.handled = true; await lureFollowupDelete(ws, message); return; }
   // 12/25：冒用管理員名字的也先判完（確認是假換群要連人踢），沒踢的照舊在 handle() 結尾補同分鐘清理。
   if (chatKickMode(message.channelId) !== "kick" && !kickableImpersonator(message) && await handleSameMinute(ws, message)) { supplement.handled = true; return; }
@@ -3239,9 +3238,9 @@ async function handleOnce(ws, message, supplement) {
     const command = parseSummaryCommand(text);
     if (command) { void requestSummary(ws, message, command); return; }
   }
-  // 士軒 11/26 13:44「冒充管理員是9.9分詐騙」：踢人群踢→通知→刪；其他守護群登記 9.9 分標注（既有流程照跑，沒處置才標）。早於下面所有冒名路徑。
+  // 維護者 11/26 13:44「冒充管理員是9.9分詐騙」：踢人群踢→通知→刪；其他守護群登記 9.9 分標注（既有流程照跑，沒處置才標）。早於下面所有冒名路徑。
   if (await handleHighRisk9Impersonation(ws, message, text, supplement)) { if (text) remember(message, text); return; }
-  // 士軒 11/19 07:32：偽造受保護名（塞入符號／空白／不可見字元）＋群邀／短網址，或刪後短窗換短網址再貼 → 只刪不踢；早於冒名邀請判斷，避免想踢卻被 protected-name-hold 卡住。
+  // 維護者 11/19 07:32：偽造受保護名（塞入符號／空白／不可見字元）＋群邀／短網址，或刪後短窗換短網址再貼 → 只刪不踢；早於冒名邀請判斷，避免想踢卻被 protected-name-hold 卡住。
   if (text && !message.senderRole && !whitelist.has(message.senderId)) {
     if (await handleForgedNameDelete(ws, message, text)) { supplement.handled = true; supplement.skip = true; remember(message, text); return; }
   }
@@ -3252,7 +3251,7 @@ async function handleOnce(ws, message, supplement) {
     const fakeNotice = ruleScore(message, cleaned).names.includes("假群組公告");
     let inviteExpanded = false;
     let expandFailed = false;
-    // 士軒 11/5 18:21：短網址一律展開進去看（預設開；設 shortUrlExpand:false 才關）。
+    // 維護者 11/5 18:21：短網址一律展開進去看（預設開；設 shortUrlExpand:false 才關）。
     if (config.shortUrlExpand !== false) {
       const susRe = RULES.find((r) => r.name === "疑似短網址")?.pattern;
       const probe = await probeInviteShortUrl(cleaned, {
@@ -3288,7 +3287,7 @@ async function handleOnce(ws, message, supplement) {
     if (Date.now() - (comboHandled.get(`${message.channelId} ${message.senderId}`) ?? 0) < 60_000) return;
   }
   if (victim) {
-    // 士軒 12:07／Grok Bot 14:31：收窄開啟時，同名或相近名本身不發「疑似冒名」通知（Meta 覆核判 SCAM 也一樣）；符合收窄條件的已由 handleHighRisk9Impersonation 處理。
+    // 維護者 12:07／審查者 14:31：收窄開啟時，同名或相近名本身不發「疑似冒名」通知（Meta 覆核判 SCAM 也一樣）；符合收窄條件的已由 handleHighRisk9Impersonation 處理。
     if (hr9Narrow()) {
       record({ action: "impersonation-narrow-skip", reason: "lookalike-no-staff-move", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId });
     } else {
@@ -3360,7 +3359,7 @@ async function handleOnce(ws, message, supplement) {
     if (nickReasons.length) {
       const nk = `${message.channelId} ${message.senderId}`;
       const now = Date.now();
-      // 士軒 11/10「每次對方發出就標」：同一則訊息只通知一次（chatId＋messageId），不再依同一人冷卻跳過。
+      // 維護者 11/10「每次對方發出就標」：同一則訊息只通知一次（chatId＋messageId），不再依同一人冷卻跳過。
       if (!noticeSeenBefore(message.channelId, message.messageId, "dark-nick")) {
         darkNickNotified.set(nk, now);
         if (darkNickNotified.size > 2000) darkNickNotified.delete(darkNickNotified.keys().next().value);
@@ -3371,28 +3370,28 @@ async function handleOnce(ws, message, supplement) {
       }
     }
   }
-  // 士軒 11/13 16:58：股票／名人新聞引流＋加賴暗號（strong）→ 比照 short-lineoa 刪文標注，限 kickChats 內踢人；不需連結。排在帶單老師與 friendNote 之前。
+  // 維護者 11/13 16:58：股票／名人新聞引流＋加賴暗號（strong）→ 比照 short-lineoa 刪文標注，限 kickChats 內踢人；不需連結。排在帶單老師與 friendNote 之前。
   // soft（語境＋聯絡＋連結、只差暗號）不在這裡處置，只擋掉下面 friendNote 的軟放行，交給後面既有的短網址展開＋模型＋handleShortLineOa。stockLure.enabled=false 時整段回到舊行為。
-  // 士軒 11/26 13:44／13:48／13:49：超高分類別（網址一律展開；含股票推薦群）→ 踢人群踢→回報→刪；其他守護群登記 9.9 分＋類別（既有流程照跑）；
+  // 維護者 11/26 13:44／13:48／13:49：超高分類別（網址一律展開；含股票推薦群）→ 踢人群踢→回報→刪；其他守護群登記 9.9 分＋類別（既有流程照跑）；
   // 分享其他社群／老師只限高活躍成員且像真 AI／行業社群；無法辨識 → @管理員人工審核（不刪不踢）。排在 stock-lure／stockLure9 之前，
   // 這樣踢人群的股票引流也照「踢→回報→刪」；沒命中時 stock-lure／stockLure9（分段、24 小時）照舊。
   if (!trusted && text && await handleHighRisk9Content(ws, message, text, supplement)) { remember(message, text); return; }
   if (!trusted && text) {
     if (await handleStockLure(ws, message, text)) { remember(message, text); return; }
   }
-  // 士軒 11/26 09:09／09:11：股票引流一律 9 分（含分段貼、官方 LINE @ID 24 小時上下文）。只在這裡判一次（會記入記憶體狀態）。
+  // 維護者 11/26 09:09／09:11：股票引流一律 9 分（含分段貼、官方 LINE @ID 24 小時上下文）。只在這裡判一次（會記入記憶體狀態）。
   // 已開踢人的群：不看模型、直接刪文＋踢人（比照 stock-lure 逐筆例外）。
-  // 其他守護群（士軒 09:12）：不在這裡處置，只登記「待標 9.9 分」，既有流程照跑；既有流程若刪了／踢了就不標，
+  // 其他守護群（維護者 09:12）：不在這裡處置，只登記「待標 9.9 分」，既有流程照跑；既有流程若刪了／踢了就不標，
   // 只發一般通知（suspect／link-score／shop-suspect）的改發 9.9 分標注（handle() 結尾補發，見 lure9Finish）。
   const lure9 = !trusted && text ? lure9Evaluate(message, text) : { hit: false };
   if (lure9.hit && await handleStockLure9Kick(ws, message, text, lure9)) { supplement.handled = true; remember(message, text); return; }
   if (lure9.hit) lure9Defer(message, text, lure9);
-  // 士軒 11/19 07:36：假名人＋LINE@／官方帳號／@ID 引流 → 只刪不踢；必須排在 handleStockLure 之後（stock-lure 成立時已 return，不改其踢人行為），並在 friendNote 軟放行之前。
+  // 維護者 11/19 07:36：假名人＋LINE@／官方帳號／@ID 引流 → 只刪不踢；必須排在 handleStockLure 之後（stock-lure 成立時已 return，不改其踢人行為），並在 friendNote 軟放行之前。
   if (!trusted && text) {
     if (await handleFakeCelebLineOa(ws, message, text)) { supplement.handled = true; remember(message, text); return; }
   }
   const stockLureSig = !trusted && text && config.stockLure?.enabled !== false ? stockLureSignals(text) : {};
-  // 士軒 11/4：帶單老師 LINE@／官方帳號（文字同則或接續）→ 警告＋通知（刪文看 bandanLineOa.deleteMessage，預設關）；永不踢。先於 friendNote，避免 OA 連結被溫和備註軟放行。
+  // 維護者 11/4：帶單老師 LINE@／官方帳號（文字同則或接續）→ 警告＋通知（刪文看 bandanLineOa.deleteMessage，預設關）；永不踢。先於 friendNote，避免 OA 連結被溫和備註軟放行。
   if (!trusted && text) {
     noteBandanLure(message, text);
     if (await handleBandanLineOa(ws, message, text)) { remember(message, text); return; }
@@ -3405,7 +3404,7 @@ async function handleOnce(ws, message, supplement) {
     remember(message, text);
     return;
   }
-  // 士軒 12/5「Muse也有邀請碼 可以加入排除名單」：官方邀請碼分享（official-invite.mjs 的排除名單；連結只能是官方網域、沒有引流字眼）
+  // 維護者 12/5「Muse也有邀請碼 可以加入排除名單」：官方邀請碼分享（official-invite.mjs 的排除名單；連結只能是官方網域、沒有引流字眼）
   // 不列入詐騙評分、不提醒、不送模型。冒名管理員、9 分以上類別、股票引流、帶單老師都排在前面，已經先判過。kickScope.officialInviteSkip:false 可關。
   if (!trusted && text && config.kickScope?.officialInviteSkip !== false) {
     const invite = officialInviteShare(sanitizeLinks(text).text);
@@ -3437,7 +3436,7 @@ async function handleOnce(ws, message, supplement) {
     const extraNames = [];
     let decideText = text;
     let shopWarn = false;
-    // 士軒 11/10 17:18：短網址展開出的群組／社群邀請網址（只用來判斷是不是本群自己的邀請，不寫進日誌）。
+    // 維護者 11/10 17:18：短網址展開出的群組／社群邀請網址（只用來判斷是不是本群自己的邀請，不寫進日誌）。
     const shortInvites = [];
     let lineOaLanding;
     const shortUrl = sanitizeLinks(text).text.match(SHORT_URL)?.[0];
@@ -3461,7 +3460,7 @@ async function handleOnce(ws, message, supplement) {
       lineOaLanding = shortLineOaLanding(expanded, shortUrl, text);
       if (outcome.result === "unresolved") appendUnresolvedShortReport({ chatId: message.channelId, messageId: message.messageId, url: shortUrl, result: outcome.result });
     }
-    // 士軒 11/13：psce.pw（含子網域，免費追蹤網域）只展開、不加分；沿用短網址展開流程，網域本身不加任何分數或 names。
+    // 維護者 11/13：psce.pw（含子網域，免費追蹤網域）只展開、不加分；沿用短網址展開流程，網域本身不加任何分數或 names。
     if (psceUrl) {
       const expanded = await expandUrlSafe(/^https?:/i.test(psceUrl) ? psceUrl : `https://${psceUrl}`).catch(() => undefined);
       const stillShortener = Boolean(expanded?.url && SHORT_LINK.test(expanded.url));
@@ -3543,7 +3542,7 @@ async function handleOnce(ws, message, supplement) {
       result.action = "none";
       result.suppressed = true;
     }
-    // 維護者：交易所（派網）相關、沒附連結的訊息一律只記錄（不通知、不計 strike）。踢人不受影響。
+    // 維護者：交易所（Pionex）相關、沒附連結的訊息一律只記錄（不通知、不計 strike）。踢人不受影響。
     const exchangeNoLink = !result.kick && exchangeTextNoLink(text) && !outOfScopeNames(result.names);
     if (exchangeNoLink && (result.action === "notice" || result.verdict === "SCAM")) {
       record({ action: "pionex-nolink-skip", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, score: result.score, names: result.names, verdict: result.verdict, review: result.review, was: result.action ?? "none" });
@@ -3592,7 +3591,7 @@ async function handleOnce(ws, message, supplement) {
     // 範圍、排除群、只學習／只警告、沒管理員權限（noDeleteChats）都在 remove() 裡再擋。
     if (!result.kick && config.kickScope?.allChats === true && kickScopeFor(message, entry).kick) return remove(ws, message, entry);
     if (lineOaLanding && await handleShortLineOa(ws, message, entry, lineOaLanding)) { supplement.handled = true; return; }
-    // 士軒 2026-11-13：短網址展開落到非白名單的別群／社群邀請 → 刪文＋標注（不踢）；放在既有踢人路徑與 handleShortLineOa 之後、handleSameMinute／handleForeignInvite／舊 deleteOnly 路徑之前，不依賴 result.action。
+    // 維護者 2026-11-13：短網址展開落到非白名單的別群／社群邀請 → 刪文＋標注（不踢）；放在既有踢人路徑與 handleShortLineOa 之後、handleSameMinute／handleForeignInvite／舊 deleteOnly 路徑之前，不依賴 result.action。
     if (await handleShortGroupInvite(ws, message, entry, { extraNames, shortInvites, text })) { supplement.handled = true; return; }
     if (await handleSameMinute(ws, message)) { supplement.handled = true; return; }
     // 11/12 11:16 補充：既有踢人路徑優先；走到這裡才補上別群直連的刪文標注。
@@ -3602,19 +3601,19 @@ async function handleOnce(ws, message, supplement) {
     // 地端判 SCAM＋含連結，但 Meta 不可用：不處置，只記錄。
     if (result.verdict === "SCAM" && result.link && result.review === "UNAVAILABLE") record({ action: "scam-link-meta-unavailable", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, score: result.score, names: result.names });
     if (result.action === "notice") {
-      // 士軒 11/10「每次對方發出就標」：同一人新的一則照標；只有同一則訊息已通知過才不重發（刪除／踢人不受影響）。
+      // 維護者 11/10「每次對方發出就標」：同一人新的一則照標；只有同一則訊息已通知過才不重發（刪除／踢人不受影響）。
       if (noticedMessages.has(`notice ${entry.chatId} ${entry.messageId}`)) {
         record({ action: "suspect-duplicate", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, reason: "same-message" });
         return;
       }
-      // 士軒 11/10 08:51：確認的假旅行社群／假超商群邀請（第一層或覆核判 SCAM）→ 刪文＋標注（deleteOnly，不踢；沒有新增踢人條件）。
+      // 維護者 11/10 08:51：確認的假旅行社群／假超商群邀請（第一層或覆核判 SCAM）→ 刪文＋標注（deleteOnly，不踢；沒有新增踢人條件）。
       const brandGroup = (result.verdict === "SCAM" || result.review === "SCAM") ? fakeBrandGroupInvite({ text: sanitizeLinks(text).text, names: result.names ?? [], inviteExpanded: extraNames.includes("短網址導向群組邀請") }) : undefined;
       if (brandGroup) {
         const be = { ...entry, names: [brandGroup, ...(result.names ?? [])] };
         record({ action: "fake-brand-group-flag", chatId: be.chatId, messageId: be.messageId, senderId: be.senderId, label: brandGroup, verdict: result.verdict, review: result.review });
         return deleteOnly(ws, message, be, "fake-brand-group", "suspect");
       }
-      // 士軒 11/10 17:18「文字短網址展開是詐騙群邀請也要刪文＋標注，不踢」：短網址展開為別群／社群的 LINE 邀請、覆核 SCAM → deleteOnly（不踢）。
+      // 維護者 11/10 17:18「文字短網址展開是詐騙群邀請也要刪文＋標注，不踢」：短網址展開為別群／社群的 LINE 邀請、覆核 SCAM → deleteOnly（不踢）。
       // 本群自己的邀請用 QR 同一套 qrOrigin 判斷；受保護發文者、覆核非 SCAM、展開失敗、qr.allow → 照舊只通知。
       // warnOnly／noDeleteChats／kill switch／deleteMessage=false → deleteOnly 內改通知；excludeChats／learnOnly → 只記錄。不加分、不改門檻。
       if (extraNames.includes("短網址導向群組邀請") && shortInvites.length && result.review === "SCAM" && !neverKick(message)) {
@@ -3695,10 +3694,10 @@ function enforcementBlocked(frame, hint) {
   explainBlock(frame, decision);
   return decision;
 }
-// 反詐 11/14 提案，Grok Bot 06:53 准開工：刪除節流＋帳號限制冷卻（狀態在 delete-pace.mjs，這裡只串接）。
+// 反詐 11/14 提案，審查者 06:53 准開工：刪除節流＋帳號限制冷卻（狀態在 delete-pace.mjs，這裡只串接）。
 const deletePaceCfg = { minGapMs: 3000, restrictedCooldownMs: 600_000, retryAfterCooldown: true, retryAfterCooldownMax: 200, ...(config.deletePace ?? {}) };
 const deletePacer = new DeletePacer({ minGapMs: deletePaceCfg.minGapMs, cooldownMs: deletePaceCfg.restrictedCooldownMs });
-// Grok Bot 11/14 22:18 交辦：帳號冷卻期間暫停通知重送（config.deletePace.holdNotifyRetry=false 關閉，維持原本重試行為）。
+// 審查者 11/14 22:18 交辦：帳號冷卻期間暫停通知重送（config.deletePace.holdNotifyRetry=false 關閉，維持原本重試行為）。
 const holdNotifyRetry = holdNotifyRetryOn(deletePaceCfg);
 // 守衛端推斷帳號限制（3789 只回通用錯誤碼）：同群 windowMs 內剛成功刪 ≥ minRecentOk 則又刪失敗才算；不改 LINE 服務。
 const restrictionGuess = new RestrictionGuess({ windowMs: deletePaceCfg.restrictedGuessWindowMs ?? 120_000, minRecentOk: deletePaceCfg.restrictedGuessMinOk ?? 2 });
@@ -3706,7 +3705,7 @@ const restrictionGuess = new RestrictionGuess({ windowMs: deletePaceCfg.restrict
 function gateHeld(answer) {
   return answer?.code === "ENFORCEMENT_BLOCKED" || answer?.code === "NO_KICK_SWITCH" || answer?.code === "ACCOUNT_COOLDOWN";
 }
-/** 名稱暫緩、旗標、Hao kickNote、受保護 ID。kickMode=notify 交給既有的只通知路徑。 */
+/** 名稱暫緩、旗標、Tao kickNote、受保護 ID。kickMode=notify 交給既有的只通知路徑。 */
 function gateKickStop(message, extraHint = {}) {
   const frame = { type: "member:remove", chatId: message.channelId, messageId: message.messageId };
   const hint = { senderId: message.senderId, senderName: message.senderName, ...extraHint };
@@ -3736,7 +3735,7 @@ function call(ws, frame, timeoutMs = 30_000, hint) {
   const forgedDeleteFrame = (frame?.type === "message:delete" || frame?.type === "message:unsend") && (hint?.forgedNameDelete === true || (hint?.highRisk9 === true && frame?.highRisk9 === true));
   if (!forgedDeleteFrame && nameGuard.blocks(frame)) { record({ action: "protected-name-skip", frameType: frame.type, chatId: frame.chatId, messageId: frame.messageId }); return Promise.resolve({ type: "error", code: "PROTECTED_NAME" }); }
   const paced = pacedFrame(frame);
-  // 反詐 11/14 提案，Grok Bot 06:53 准開工：帳號限制冷卻中 message:delete 不送出；其他 frame（踢人、送訊…）不受節流與冷卻影響。
+  // 反詐 11/14 提案，審查者 06:53 准開工：帳號限制冷卻中 message:delete 不送出；其他 frame（踢人、送訊…）不受節流與冷卻影響。
   if (paced && deletePacer.coolingDown()) return Promise.resolve(deferDeleteInCooldown(frame, hint));
   const deleteKey = frame.type === "message:delete" ? deletionKey(frame.chatId, frame.messageId) : undefined;
   if (deleteKey) deletingMessages.add(deleteKey);
@@ -3774,7 +3773,7 @@ function deferDeleteInCooldown(frame, hint) {
   return { type: "error", code: "ACCOUNT_COOLDOWN" };
 }
 
-// 反詐 11/14 提案（R7 補刪時限；士軒 11/14 11:53「漏刪的原因要學習，不要又都沒刪到」）：
+// 反詐 11/14 提案（R7 補刪時限；維護者 11/14 11:53「漏刪的原因要學習，不要又都沒刪到」）：
 // 本機 LINE 服務每群只留最新 500 則，超過就刪不掉，所以冷卻延後的刪除不只進日報，冷卻結束後補刪一次（每則只試一次）。
 // config.deletePace.retryAfterCooldown=false 關閉（維持只進日報）；retryAfterCooldownMax 為佇列上限。
 const cooldownRetryQueue = new Map();
@@ -3833,7 +3832,7 @@ async function runCooldownRetry() {
   record({ action: "delete-after-cooldown-summary", ...stats });
 }
 
-// Grok Bot 11/14 22:18 交辦：冷卻期間 notifyAdmins 暫停重送（pauseRetry），冷卻結束後每則通知只補送一次（佇列與補送規則在 notify-cooldown.mjs）。
+// 審查者 11/14 22:18 交辦：冷卻期間 notifyAdmins 暫停重送（pauseRetry），冷卻結束後每則通知只補送一次（佇列與補送規則在 notify-cooldown.mjs）。
 // config.deletePace.notifyResendMax 為佇列上限（預設 50）、notifyResendGapMs 為補送間隔（預設同 minGapMs）。
 const notifyResendCfg = {
   max: Number.isInteger(deletePaceCfg.notifyResendMax) && deletePaceCfg.notifyResendMax > 0 ? deletePaceCfg.notifyResendMax : 50,
@@ -3929,7 +3928,7 @@ async function qrOrigin(ws, chatId, content) {
   } catch { return { origin: "unknown", via: "error" }; }
 }
 
-// 士軒 11/12：只檢查原文直連；短網址展開仍由 text-short-invite 負責。
+// 維護者 11/12：只檢查原文直連；短網址展開仍由 text-short-invite 負責。
 async function foreignInviteDecision(ws, message, text) {
   if (neverKick(message) || sentByBot.has(message.messageId) || ownMessages.has(message.messageId)) return { act: false };
   const inviteUrls = extractUrls(sanitizeLinks(text).text).filter((url) => GROUP_INVITE.test(url))
@@ -3981,7 +3980,7 @@ function inviteAskingOrWarning(text) {
   return ASK_SCAM.test(clean) || ASK_SCAM.test(compact) || WARNING.test(compact);
 }
 
-// 士軒 11/12：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；只有 shortUrlLineOa.kickChats 列出的群才嘗試踢人（一律走 remove()）。
+// 維護者 11/12：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；只有 shortUrlLineOa.kickChats 列出的群才嘗試踢人（一律走 remove()）。
 const shortUrlLineOaCfg = { kickChats: [], ...(config.shortUrlLineOa ?? {}) };
 async function handleShortLineOa(ws, message, entry = {}, landing) {
   if (!landing || !isLineOaUrl(landing) || entry.verdict !== "SCAM" || entry.review !== "SCAM") return false;
@@ -4003,7 +4002,7 @@ async function handleShortLineOa(ws, message, entry = {}, landing) {
   record({ ...flagged, action: "short-lineoa-flag" });
   await deleteWarmupBefore(ws, message, "short-lineoa");
   const kickChats = Array.isArray(shortUrlLineOaCfg.kickChats) ? shortUrlLineOaCfg.kickChats : [];
-  // 士軒 11/13：kickChats 內的 short-lineoa 是窄例外，GUARD_NO_KICK 全域檔與 kickMode notify 不擋；kill switch、learnOnly、excludeChats、warnOnly、按群停踢、Hao、staff／protected 等照擋並退回刪文標注。
+  // 維護者 11/13：kickChats 內的 short-lineoa 是窄例外，GUARD_NO_KICK 全域檔與 kickMode notify 不擋；kill switch、learnOnly、excludeChats、warnOnly、按群停踢、Tao、staff／protected 等照擋並退回刪文標注。
   const exceptionKey = kickExceptionKey(chatId, message.messageId, message.senderId);
   const inKickChats = kickChats.includes(chatId);
   const flags = (() => { try { return armed.noKickState() ?? {}; } catch { return {}; } })();
@@ -4038,7 +4037,7 @@ async function handleShortLineOa(ws, message, entry = {}, landing) {
   return true;
 }
 
-// ── 士軒 11/26：股票引流一律 9 分（stock-lure9）──────────────────────────────
+// ── 維護者 11/26：股票引流一律 9 分（stock-lure9）──────────────────────────────
 // 09:09「股票推薦的 @老師  官方LINE /假新群連結 二群連結 換群連結  /免費帶單 投資連結  一律9分踢出刪文  分段貼只要符合條件 直接刪文踢掉」
 // 09:11「官方LINE @ 那種 只要一天內該用戶上下文符合或偵測過屬於股票推薦 新群 就視為詐騙直接踢掉 然後刪文」
 // 09:12（只通知群）「我沒有權限 可以直接標註9.9分 AI辨識這是詐騙連結 然後@管理員」
@@ -4188,7 +4187,7 @@ async function lure9Finish(ws, message) {
   await notifyAdmins(ws, entry, "stock-lure-99");
 }
 
-// ── 士軒 11/26：超高詐騙評分（high-risk9）───────────────────────────────
+// ── 維護者 11/26：超高詐騙評分（high-risk9）───────────────────────────────
 // 13:44「冒充管理員是9.9分詐騙  還有刪除內容不需要額外貼留言  你只要踢人完成(有權限)或是通知管理員有9分AI辨識詐騙(換群 股票推薦群 新群 假精品 色情 高獲利老師  假名人LINE@帳號) 網址一律展開進去查看  辨識是這些超高詐騙評分的 直接踢人 然後回報管理員 再刪連結」
 // 13:48「現在還有假的 旅行團LINE社團  假的便利商店社團 這類的也直接刪文踢掉，只有高活躍度成員可以分享其他社群 以及相關老師  (真實AI社群，或是行業相關社群)」
 // 13:49「無法辨識的一律@管理員人工審核」
@@ -4202,7 +4201,7 @@ const hr9 = hr9Config(config.highRisk9);
 // 12/7：換說法的搬家文（quiet-move.mjs）規則層、9 分類別、冒名收窄、通知層共用一個開關。
 setQuietMove(hr9.quietMove);
 setGamblingPromo(hr9.gambling);
-// 士軒 11/26 20:32「你沒有進去連結辨識…不要亂標註連結」：Node fetch 被 Cloudflare 擋（主機實測 403 挑戰頁、curl 同網址 200）時改用 curl 讀同一跳。
+// 維護者 11/26 20:32「你沒有進去連結辨識…不要亂標註連結」：Node fetch 被 Cloudflare 擋（主機實測 403 挑戰頁、curl 同網址 200）時改用 curl 讀同一跳。
 const hr9Curl = hr9.curlFallback ? createCurlFetch({ curlBin: hr9.curlCommand, timeoutMs: hr9.curlTimeoutMs, allowReserved: !(hr9.curlCommand.length === 1 && hr9.curlCommand[0] === "curl") }) : undefined;
 /** 每次展開一個 sink 收集「哪一跳用了 curl」供日誌；curlFallback=false 時就是原本的 fetch。 */
 function hr9FetchFor(sink, { anyError = true, hops } = {}) {
@@ -4314,8 +4313,8 @@ function hr9ImpersonationLike(message, text) {
     return imp.hit === true || ["forged", "exact", "similar"].includes(imp.kind);
   } catch { return true; }
 }
-/** 冒充管理員（含仿冒 Hao 等受保護名）。回 true＝已在踢人群處置完，handleOnce 結束。 */
-/** 士軒 11/27 12:07／12:08 收窄冒名（highRisk9.impersonationNarrowScope，預設開）：暱稱要寫「管理員」或「小編」，而且內容是搬家文（或連結確認是換群／新群）才算冒名。 */
+/** 冒充管理員（含仿冒 Tao 等受保護名）。回 true＝已在踢人群處置完，handleOnce 結束。 */
+/** 維護者 11/27 12:07／12:08 收窄冒名（highRisk9.impersonationNarrowScope，預設開）：暱稱要寫「管理員」或「小編」，而且內容是搬家文（或連結確認是換群／新群）才算冒名。 */
 function hr9Narrow() { return hr9.enabled && hr9.impersonationNarrowScope !== false; }
 function hr9StaffNick(message) { return hasImpersonationStaffNick(String(message?.senderName ?? "")); }
 
@@ -4366,7 +4365,7 @@ async function hr9Expand(ws, message, clean) {
     let host = "";
     try { host = new URL(url).hostname; } catch { continue; }
     if (/(?:^|\.)(?:line\.me|lin\.ee)$/i.test(host)) { if (/ti\/p\/|lin\.ee|page\.line\.me/i.test(url)) out.lineOaExpanded = true; continue; }
-    // 士軒 11/27 22:20：share.google／g.co／goo.gl 等轉址一律展開，依落地判斷；不可把轉址本身當最終放行站。
+    // 維護者 11/27 22:20：share.google／g.co／goo.gl 等轉址一律展開，依落地判斷；不可把轉址本身當最終放行站。
     // sites.google.com／docs.google.com 等排除主機即使上層是 google.com 也不略過，要展開用頁面判斷。
     if (isWellKnownRedirector(host) || isExcludedWellKnownHost(host)) { targets.push(url); continue; }
     benignUrl.lastIndex = 0;
@@ -4525,7 +4524,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
   try {
     if (!hr9.enabled || !message?.senderId || hr9IdProtected(message)) return false;
     if (excludedChat(message.channelId) || learnOnly.has(message.channelId)) return false;
-    // 士軒 12/5（礦工群假搬家文「因為本群混入太多機器人…甚至是冒充管理員…決定建一個新群…新群組杜絕廣告、詐騙＋短網址」）：
+    // 維護者 12/5（礦工群假搬家文「因為本群混入太多機器人…甚至是冒充管理員…決定建一個新群…新群組杜絕廣告、詐騙＋短網址」）：
     // 假搬家文自己會寫「詐騙」「冒充管理員」當理由，原本只要提到這些字就整則當成提醒、不判。
     // 只是提到（沒有「不要加入／這是詐騙／是詐騙嗎」這類明確的提醒或詢問）、文字本身在叫大家搬到新群、而且有連結 → 先展開；確定帶群邀請才照換群／新群判。
     // 高活躍成員照舊當提醒（轉貼詐騙文提醒大家的多半是老成員；新帳號才是發廣告的）。
@@ -4548,7 +4547,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
     const ownInvite = ex.ownOnly === true;
     // 本群邀請：判類別時把邀請網址拿掉（不當「別群邀請」）。
     const judged = ownInvite ? clean.replace(new RegExp(GROUP_INVITE.source + "\\S*", "gi"), " ") : text;
-    // 士軒 11/27 22:20：benign 檢查看落地主機，不是可見的 share.google。全部落地都是放行站且不是 LINE 邀請 → 不當成非白名單連結。
+    // 維護者 11/27 22:20：benign 檢查看落地主機，不是可見的 share.google。全部落地都是放行站且不是 LINE 邀請 → 不當成非白名單連結。
     const landingHosts = (ex.landings ?? []).filter((l) => !l.invitePage);
     const landingLooksBenign = landingHosts.length > 0 && landingHosts.every((l) => l.knownSite || l.benignLanding) && !landingHosts.some((l) => l.finalInvite) && !ex.unrecognized.length;
     const base = { senderName: message.senderName, mentions: message.mentions, nonBenignLink: landingLooksBenign ? false : nonBenignLink, scamDomain, inviteExpanded: !ownInvite && ex.inviteExpanded, lineOaExpanded: ex.lineOaExpanded, qrInvite: false, weakWarningMove: weakWarnedMove };
@@ -4558,7 +4557,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
     let ungroundedCheck; // 12/5：文字有類別、頁面沒辦法佐證時，兩個模型看訊息本身的結論
     const expandedAny = ex.expanded > 0 || ex.landings.length > 0 || ex.unrecognized.length > 0;
     if (hr9.groundCategories && expandedAny) {
-      // 士軒 11/26 20:32：類別要以展開後讀到的內容為依據。
+      // 維護者 11/26 20:32：類別要以展開後讀到的內容為依據。
       // 訊息文字：拿掉一般網址再判（「有一般網址」不再算聯絡方式）；群邀請、展開成邀請／官方帳號、已知詐騙網域仍算。
       // 落地頁／邀請頁：用頁面本身（標題、描述、內文、群名、介紹）判；頁面正常就不因訊息有網址而標。
       // 讀不到的連結：不靠它判類別，交給下面的人工審核；超過 maxExpand 沒展開到的，才沿用舊判法（沒得驗證）。
@@ -4602,7 +4601,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
       // 已知詐騙網域（scamDomains）：文字推定的類別照留（只是不算經展開確認），不因改為展開而少標 9.9 分（讀不到、或對機房給正常頁時）。
       if (dropped.length && (ex.notExpanded > 0 || scamDomain)) for (const c of dropped) cats.add(c);
       else if (dropped.length) {
-        // 12/5（士軒「假精品 色情假群為什麼詐騙評分這麼低」）：文字明講這些類別又附連結，但連結打不開、或頁面沒有相關內容
+        // 12/5（維護者「假精品 色情假群為什麼詐騙評分這麼低」）：文字明講這些類別又附連結，但連結打不開、或頁面沒有相關內容
         // （線上 12/1、12/4「頂級 1:1 複刻產品＋連結」：一次打不開、一次只讀到主機商的頁面）→ 原本整個類別丟掉，落回規則分數 3～4 分。
         // 頁面沒辦法佐證，不等於不是詐騙：改交兩個模型看訊息本身，都判 SCAM 才照 9 分以上類別處理；有人判 OK、意見不一、叫不到 → 照舊丟掉。
         if (hr9.ungroundedModelCheck && !hr9Silent(message.channelId)) {
@@ -4629,7 +4628,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
       }
     }
     // 別群邀請、文字本身還判不出類別：進邀請頁讀群名／介紹再判（「群名是投資引流」照樣標）；已判出 9 分類別就不必多連一次。
-    // 士軒 11/27 12:14：一般／白名單站頁內的 LINE 連結也要再讀一跳；與訊息裡直貼的邀請分開計上限與逾時。
+    // 維護者 11/27 12:14：一般／白名單站頁內的 LINE 連結也要再讀一跳；與訊息裡直貼的邀請分開計上限與逾時。
     const messageInvites = (ex.inviteUrls ?? []).filter((u) => !(ex.embeddedInviteUrls ?? []).includes(u));
     const embeddedInvites = ex.embeddedInviteUrls ?? [];
     if (!cats.size && !ownInvite && hr9.readInvitePages && (messageInvites.length || (hr9.embeddedInviteHop && !ex.shortRelayInvite && (embeddedInvites.length || ex.embeddedOaUrls?.length || (ex.inviteExpanded && !ex.inviteUrls?.length))))) {
@@ -4653,9 +4652,9 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
         record({ action: "high-risk9-embedded-invite-hop", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, read: hopPages.length, tried: embeddedInvites.length + (ex.embeddedOaUrls?.length ?? 0), unread: ex.embeddedUnread ?? 0, skipped: ex.embeddedSkipped ?? 0, categories: [...cats] });
       }
     }
-    // 士軒 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」＋Grok Bot 11/27 15:56 裁定 2（開關 highRisk9.directInviteFiveCategoryKick，預設開）：
-    // 一般暱稱「直貼」的 line.me 群邀請，文字已判出類別但還沒被展開內容確認時，也讀邀請頁的群名／介紹；頁面確認是五類 → 比照短網址展開，Hao 群、只通知群也刪＋踢。
-    // 讀不到、頁面是一般群、沒確認 → 維持原狀（不踢）；上井、learnOnly、excludeChats、kill switch、白名單、真管理員照舊（hr9Dispose／override 條件不變）。
+    // 維護者 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」＋審查者 11/27 15:56 裁定 2（開關 highRisk9.directInviteFiveCategoryKick，預設開）：
+    // 一般暱稱「直貼」的 line.me 群邀請，文字已判出類別但還沒被展開內容確認時，也讀邀請頁的群名／介紹；頁面確認是五類 → 比照短網址展開，Tao 群、只通知群也刪＋踢。
+    // 讀不到、頁面是一般群、沒確認 → 維持原狀（不踢）；範例、learnOnly、excludeChats、kill switch、白名單、真管理員照舊（hr9Dispose／override 條件不變）。
     if (hr9.directInviteFiveCategoryKick && cats.size && !ownInvite && hr9.readInvitePages && hr9.groundCategories && !hr9ConfirmedAmong(cats, confirmedCats)) {
       const direct = (ex.urls ?? []).filter((u) => { GROUP_INVITE.lastIndex = 0; const hit = GROUP_INVITE.test(u); GROUP_INVITE.lastIndex = 0; return hit; });
       if (direct.length) {
@@ -4665,7 +4664,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
       }
     }
     let share = ownInvite ? undefined : hr9ShareKind(judged, { inviteExpanded: base.inviteExpanded, lineOaExpanded: base.lineOaExpanded });
-    // 士軒 11/27 00:35 誤踢（tally 表單）／11/26 21:03「如果是一般網站 不進行阻擋」：
+    // 維護者 11/27 00:35 誤踢（tally 表單）／11/26 21:03「如果是一般網站 不進行阻擋」：
     // 「分享其他社群」只該看使用者真的貼了群邀請（訊息文字、短網址落地到邀請）。一般網站頁面裡剛好寫了一條 LINE 邀請（表單、部落格…），
     // 且每個連結都讀到內容、沒確認任何類別、不是已知詐騙網域、沒跨網域轉址（不是短網址跳板）→ 不算分享其他社群（文字推定的老師類照舊）。
     // 12:14 起預設改為先讀頁內邀請再判；此捷徑只在 embeddedInviteHop:false 時保留 239d766／38ee262 行為。
@@ -4676,7 +4675,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
         share = textShare;
       }
     }
-    // 士軒 11/27 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」：別群邀請每個都讀到群名／介紹、沒有任何類別、不是已知詐騙網域／邀請碼、
+    // 維護者 11/27 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」：別群邀請每個都讀到群名／介紹、沒有任何類別、不是已知詐騙網域／邀請碼、
     // 不是冒充管理員、沒有讀不到的連結 → 不標「分享其他社群」；登記待確認（handleOnce 等股票引流等其他特徵路徑都沒成立才生效）。讀不到的維持現狀。
     const hopHold = hr9EmbeddedHopUnread({
       enabled: hr9.embeddedInviteHop && messageInvites.length === 0 && ex.lineOaExpanded !== true && !ex.shortRelayInvite,
@@ -4707,7 +4706,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
     if (share && hr9.activeSharer.enabled) {
       const act = hr9Activity(message);
       const trusted = hr9TrustedCommunity(judged, ex.landings.map((l) => l.page).join("\n"), { ...hr9.trustedCommunity, urls: [...ex.urls, ...ex.inviteUrls] });
-      // 12/31：假二手交易社群和「新群」一樣，高活躍成員貼的先請管理員確認，不直接踢（士軒 12/4「避免真實的用戶被踢」）；其他人照踢。
+      // 12/31：假二手交易社群和「新群」一樣，高活躍成員貼的先請管理員確認，不直接踢（維護者 12/4「避免真實的用戶被踢」）；其他人照踢。
       const onlyNew = [...cats].every((c) => c === CAT_NEW || c === CAT_SECONDHAND);
       record({ action: "high-risk9-share", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, share, active: act.active, activity: act.reason, total: act.total, trusted, categories: [...cats] });
       if (onlyNew) {
@@ -4725,11 +4724,11 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
         if (!cats.size && !nonScam?.ok && !hopHold.hold && !supplement.nonScamInvite) cats.add(CAT_SHARE);
       }
     }
-    // 12/4 第三輪（士軒「避免真實的用戶被踢，只有真正符合詐騙特徵才需要執行立即刪文踢人」）：
+    // 12/4 第三輪（維護者「避免真實的用戶被踢，只有真正符合詐騙特徵才需要執行立即刪文踢人」）：
     // 這則會踢人的群裡，類別如果只靠文字關鍵字（沒有別群邀請、沒有經邀請頁／官方帳號頁／模型確認、不是已知詐騙網域），先交兩個模型看：
     // 都判 SCAM 才照原本踢；有人判 OK、沒人判 SCAM＝當一般訊息（類別拿掉，交回後面流程）；其他（意見不一、叫不到）不踢，改發 9.9 分通知請管理員處理。
     // 有實證的（拉人到非白名單群組＝別群邀請、展開確認、已知詐騙網域）照舊直接踢，不必等模型。
-    // 股票推薦群不在這裡等模型：士軒 11/26 09:09「股票推薦…一律 9 分踢出刪文」另有 stockLure9（要官方 LINE／@ID／拉群／投資連結等具體特徵），本來就不看模型。
+    // 股票推薦群不在這裡等模型：維護者 11/26 09:09「股票推薦…一律 9 分踢出刪文」另有 stockLure9（要官方 LINE／@ID／拉群／投資連結等具體特徵），本來就不看模型。
     // 12/5：上面已經由兩個模型確認過的（頁面沒辦法佐證那條）不再問第二次。
     let textCheck = ungroundedCheck?.result === "confirmed" ? ungroundedCheck : undefined;
     if (cats.size && hr9.textModelCheck && hr9KickChat(message.channelId) && !hr9Silent(message.channelId)) {
@@ -4761,7 +4760,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
     if (ex.unrecognized.length && hr9.unrecognizedReview.enabled && !scamDomain && !hr9Deferred.has(deletionKey(message.channelId, message.messageId))) {
       // Cloudflare 挑戰頁、其他人機驗證牆／假人機驗證（12/4）、短網址展開失敗：照原提案當場人工審核（不刪不踢，handleOnce 結束）。
       const now = ex.unrecognized.find((u) => u.kind === "fake-captcha") ?? ex.unrecognized.find((u) => isChallengeKind(u.kind) || u.short);
-      // 12/7（上井生魚片群 is.gd 被 Cloudflare 擋）：文字本身就是搬家文，連結讀不到不影響判斷 → 不在這裡結束（否則踢人群連刪都不刪），
+      // 12/7（範例美食館群 is.gd 被 Cloudflare 擋）：文字本身就是搬家文，連結讀不到不影響判斷 → 不在這裡結束（否則踢人群連刪都不刪），
       // 跟一般網址展開失敗一樣登記待審、既有流程照跑。假人機驗證（叫人貼指令）照舊當場警告。
       const moveText = now && now.kind !== "fake-captcha" && hr9.unrecognizedReview.moveTextFirst && ruleScore(message, sanitizeLinks(String(text ?? "")).text).names.some((n) => MOVE_GROUP_RULE_NAMES.has(n));
       if (moveText) record({ action: "unrecognized-review-move-text", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, reason: now.kind });
@@ -4771,7 +4770,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
         supplement.handled = true; supplement.skip = true;
         return true;
       }
-      // Grok Bot 11/26 裁定「任何連結展開失敗都算無法辨識」：一般網址展開失敗不在這裡結束（否則封鎖機房 IP 的詐騙站會繞過後面既有的判斷），
+      // 審查者 11/26 裁定「任何連結展開失敗都算無法辨識」：一般網址展開失敗不在這裡結束（否則封鎖機房 IP 的詐騙站會繞過後面既有的判斷），
       // 登記待審，既有流程照跑；handle() 結尾若既有流程沒刪、沒踢、也沒對這則發過任何通知，才發一次人工審核 @管理員（不刪不踢）。
       hr9ReviewDeferred.set(deletionKey(message.channelId, message.messageId), { text, reason: ex.unrecognized[0].kind, short: ex.unrecognized[0].short === true });
       record({ action: "unrecognized-review-deferred", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, reason: ex.unrecognized[0].kind });
@@ -4791,7 +4790,7 @@ async function handleHighRisk9Content(ws, message, text, supplement) {
 }
 
 /**
- * 12/4（士軒「正常一頁式 或是正常新聞或購物站怎麼辦」）：一般網頁內文命中超高分類別關鍵字時，交兩個模型看「訊息＋頁面摘要」。
+ * 12/4（維護者「正常一頁式 或是正常新聞或購物站怎麼辦」）：一般網頁內文命中超高分類別關鍵字時，交兩個模型看「訊息＋頁面摘要」。
  * 第一層照常（llmJudge），覆核避開第一層剛用的模型；結論照 policy.mjs pageCategoriesVerdict。只判斷，不處置；頁面摘要先去掉網址。
  * kind="text"（第三輪）：踢人群裡只靠文字關鍵字成立的類別，踢人前同樣交兩個模型看訊息本身。
  * kind="ungrounded"（12/5）：文字有類別又附連結，但連結打不開或頁面沒有相關內容 → 交兩個模型看整則訊息，都判 SCAM 才留下類別。
@@ -4820,8 +4819,8 @@ async function hr9Dispose(ws, message, entry, supplement) {
   const chatId = message.channelId;
   if (hr9Silent(chatId)) { record({ action: "high-risk9-skipped", reason: learnOnly.has(chatId) ? "learn-only" : excludedChat(chatId) ? "kick-scope-excluded" : "not-guarded", chatId, messageId: message.messageId, senderId: message.senderId }); return false; }
   if (killSwitchOn()) { record({ action: "high-risk9-skipped", reason: "kill-switch", chatId, messageId: message.messageId, senderId: message.senderId }); return false; }
-  // 士軒 11/26 21:00–21:03：經展開確認的明確詐騙（九類／冒充＋確認類別），守衛有管理權限的群一律踢人＋刪文：
-  // 不看該群 kickMode（全域 notify、沒有 groupPolicies kick 也算）、不看 GUARD_NO_KICK_CHATS、不看 Hao kickNote。
+  // 維護者 11/26 21:00–21:03：經展開確認的明確詐騙（九類／冒充＋確認類別），守衛有管理權限的群一律踢人＋刪文：
+  // 不看該群 kickMode（全域 notify、沒有 groupPolicies kick 也算）、不看 GUARD_NO_KICK_CHATS、不看 Tao kickNote。
   // learnOnly／excludeChats（上面 hr9Silent 已擋）、warnOnly、沒刪除權限、kill switch、管理員／白名單／受保護 ID（gateKickStop 照擋）不變。
   // 12/25：守衛重啟後會忘記自己在哪些群是管理員（要等看到自己帶身分的訊息）；冒用管理員名字＋假換群直接試踢，被拒絕就通知管理員。
   const override = hr9.confirmedKickOverride && entry.hr9Confirmed === true && !hr9KickChat(chatId) && (selfCanKick(chatId) || entry.impersonatorMove === true) && !warnOnly.has(chatId) && !noDeleteChats.has(chatId);
@@ -4857,7 +4856,7 @@ async function hr9Dispose(ws, message, entry, supplement) {
   if (blockedBy) {
     record({ action: "high-risk9-kick-blocked", reason: blockedBy, chatId, messageId: message.messageId, senderId: message.senderId });
     await notifyAdmins(ws, entry, "high-risk-99");
-    // 士軒 11/27 07:25：冒充管理員被 Hao 禁踢（no-kick-chats／kickNote）擋下時，聊天訊息照刪、不踢。其他擋法（warnOnly、無權限、停刪、dryRun、gate）不刪。
+    // 維護者 11/27 07:25：冒充管理員被 Tao 禁踢（no-kick-chats／kickNote）擋下時，聊天訊息照刪、不踢。其他擋法（warnOnly、無權限、停刪、dryRun、gate）不刪。
     if (HR9_IMP_DELETE_AFTER_BLOCK.has(blockedBy)) await hr9ImpersonationDelete(ws, message, entry, `kick-blocked:${blockedBy}`);
     return true;
   }
@@ -4883,7 +4882,7 @@ async function hr9Dispose(ws, message, entry, supplement) {
 }
 
 /**
- * 士軒 11/26 21:01 五類（新群／假精品／色情福利／假換群／投資群＝HR9_CONFIRMED_KICK）在「冒名／自稱小幫手＋外部邀請」那條（punishImpersonationInvite）的判定。
+ * 維護者 11/26 21:01 五類（新群／假精品／色情福利／假換群／投資群＝HR9_CONFIRMED_KICK）在「冒名／自稱小幫手＋外部邀請」那條（punishImpersonationInvite）的判定。
  * 回 { kick:true, categories } 或 { kick:false, reason }。條件全部成立才踢：
  *  - 開關 highRisk9.impersonationInviteFiveCategoryKick（預設開）與 confirmedKickOverride 都沒關；
  *  - 不是真管理員／白名單／受保護 ID／本帳號／受保護暱稱（neverKick、hr9IdProtected）；群沒有 learnOnly／excludeChats／warnOnly／noDeleteChats／停刪／dryRun／kill switch；本帳號在該群有管理權限（selfCanKick）；
@@ -4959,7 +4958,7 @@ async function hr9ConfirmedDelete(ws, entry, why) {
   if (ok) rememberDeleted(chatId, entry.messageId);
   record({ action: ok ? "high-risk9-deleted" : "high-risk9-delete-failed", after: why, chatId, messageId: entry.messageId, senderId: entry.senderId, code: ok ? undefined : answer.code });
 }
-// 12/10（士軒「有9分詐騙直接踢出不再進行標註同一位 刪除該用戶全部留言言論」）：9 分以上詐騙踢出成功後，這個人在這個群找得到的訊息全部刪掉。
+// 12/10（維護者「有9分詐騙直接踢出不再進行標註同一位 刪除該用戶全部留言言論」）：9 分以上詐騙踢出成功後，這個人在這個群找得到的訊息全部刪掉。
 // 來源：守衛看過的（contentSeen）、近 highRisk9.purgeLogDays 天日誌記到的（同群同人的 messageId）、往回翻聊天紀錄（history:fetch，最多 purgeHistoryMessages 則）。
 // 刪文照全域節流（每則間隔 deletePace.minGapMs）與帳號限制冷卻（冷卻中的排到冷卻後補刪）；最多 purgeMax 則。不發任何群內訊息。
 function readLogsForDays(days, needle) {
@@ -5024,7 +5023,7 @@ async function nineAfterKickCleanup(ws, entry, why) {
 }
 /** member:removed 之後：回報管理員（12/10 起預設不發）→ 再刪連結（只刪不發話）→ 刪光這個人的訊息（或照舊同分鐘／24 小時清理）。 */
 async function hr9AfterKick(ws, entry) {
-  // 12/10 士軒「有9分詐騙直接踢出不再進行標註」：踢出成功不發「已移出」標注（highRisk9.silentKick:false 回原本的通知）。
+  // 12/10 維護者「有9分詐騙直接踢出不再進行標註」：踢出成功不發「已移出」標注（highRisk9.silentKick:false 回原本的通知）。
   if (hr9.silentKick) record({ action: "high-risk9-removed-silent", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, categories: entry.categories });
   else await notifyAdmins(ws, entry, "high-risk-99-removed", { force: true });
   const chatId = entry.chatId;
@@ -5080,15 +5079,15 @@ async function hr9Finish(ws, message) {
   // 12/31：黑名單試刪失敗的，刪文預告已把這則標成「發過」（其實沒發），這裡要強制發。
   const refused = blacklistFailed.has(key); // 刪不掉＝沒權限的通知，照 12/14 一定 @ 管理員
   await notifyAdmins(ws, refused ? { ...entry, kickRefused: true } : entry, "high-risk-99", refused ? { force: true } : undefined);
-  // 士軒 11/27 07:25「冒充管理員的人，聊天訊息也刪，但不踢」：通知（含 notify-once 只標一次）照舊，之後只刪這則，不踢。
+  // 維護者 11/27 07:25「冒充管理員的人，聊天訊息也刪，但不踢」：通知（含 notify-once 只標一次）照舊，之後只刪這則，不踢。
   await hr9ImpersonationDelete(ws, message, entry, "notice");
 }
 
-// ── 士軒 11/27 07:25（Grok Bot 轉）「冒充管理員的人，聊天訊息也刪，但不踢」──
+// ── 維護者 11/27 07:25（審查者 轉）「冒充管理員的人，聊天訊息也刪，但不踢」──
 // 範圍：high-risk9 冒充管理員判定成立、而且是仿冒受保護管理員名字的那一則聊天訊息（hr9Impersonation hit 且 kind 是 forged 偽造名／全形名，或 exact／similar 名字相同相近＋同頭像或引流訊號）。
 // 名字相近但沒有引流（lookalike-no-lure，防真管理員換新 ID）照舊只記錄、不刪。真管理員／白名單／受保護 ID（hr9IdProtected）不刪。
 // 只刪不踢：不送 member:remove、不改任何踢人門檻；通知、notify-once、9.9 分標注照舊（先通知再刪）。
-// 不刪：excludeChats、learnOnly（hr9Silent 本來就不會登記）、warnOnly（上井）、noDeleteChats、deleteMessage=false、dryRun、kill switch。
+// 不刪：excludeChats、learnOnly（hr9Silent 本來就不會登記）、warnOnly（範例）、noDeleteChats、deleteMessage=false、dryRun、kill switch。
 // 開關：config highRisk9.impersonationDelete:false 回到 38ee262 行為（預設開）。
 const HR9_IMP_DELETE_AFTER_BLOCK = new Set(["no-kick-chats", "recorded-kick-note"]);
 const HR9_IMP_DELETE_KINDS = new Set(["forged", "exact", "similar"]);
@@ -5162,7 +5161,7 @@ function buildHr9Notice(entry, kind, admins) {
   const cats = hr9CategoryLabels(entry).join("、");
   const five = hr9NoticeFiveCat(entry);
   let text;
-  // 12/2 22:59 Grok Bot 裁：9.9 分確認五類改寫「這是詐騙（類別）」；已移出那句保留。非五類確認（例如冒充管理員）用語不動。
+  // 12/2 22:59 審查者 裁：9.9 分確認五類改寫「這是詐騙（類別）」；已移出那句保留。非五類確認（例如冒充管理員）用語不動。
   if (kind === "high-risk-99") text = five
     ? `⚠️ 反詐小幫手：這是詐騙${cats ? `（${cats}）` : ""}，請不要點擊、不要加對方 LINE、不要匯款。`
     : `⚠️ 反詐小幫手：詐騙評分 ${HIGH_RISK9_NOTICE_SCORE} 分，AI 辨識為 9 分以上詐騙${cats ? `（${cats}）` : ""}，請不要點擊、不要加對方 LINE、不要匯款。`;
@@ -5186,7 +5185,7 @@ function buildHr9Notice(entry, kind, admins) {
   return { text, mentions };
 }
 
-// 士軒 11/13 16:58：股票帶單／名人新聞／旅遊／團購／贈點 ＋ 加賴／LINE@／私訊 ＋ 暗號（例：傳【777】）→ 比照 short-lineoa：刪文標注，限 kickChats 內踢人。連結不是必要條件。
+// 維護者 11/13 16:58：股票帶單／名人新聞／旅遊／團購／贈點 ＋ 加賴／LINE@／私訊 ＋ 暗號（例：傳【777】）→ 比照 short-lineoa：刪文標注，限 kickChats 內踢人。連結不是必要條件。
 // 判斷只靠文字強特徵（stock-lure.mjs），不呼叫模型；提醒／詢問型、群邀請、官方 LINE@、管理員／白名單／本帳號一律不處理。
 // 踢人是逐筆授權的窄例外（同 handleShortLineOa）：kickChats 內略過 GUARD_NO_KICK 全域檔與 kickMode notify；其餘擋踢條件與順序相同。
 // kickChats 優先用 stockLure.kickChats（陣列才算，[] 代表全不踢），否則沿用 shortUrlLineOa.kickChats。
@@ -5216,7 +5215,7 @@ async function handleStockLure(ws, message, text) {
   const flagged = { chatId, messageId: message.messageId, senderId: message.senderId, senderName: message.senderName, ...contentRef(text), verdict: "STOCK_LURE", names: [STOCK_LURE_NAME], score: strongScore, stockLure: true, kick: false };
   if (reviewed) Object.assign(flagged, reviewed);
   record({ ...flagged, action: "stock-lure-flag" });
-  // 士軒 11/26 09:11：已被 stock-lure 判定過，24 小時內再貼官方 LINE @ID 也算（只記憶體狀態，不改本函式的處置）。
+  // 維護者 11/26 09:11：已被 stock-lure 判定過，24 小時內再貼官方 LINE @ID 也算（只記憶體狀態，不改本函式的處置）。
   try { lure9State.markDetected(chatId, message.senderId, message.messageId, lure9At(message)); } catch {}
   // 引流已判定成立：同人同群前 10 分鐘內的暖場文靜默刪除（踢人或刪文分支都算；各群規則在函式內擋）。
   await deleteWarmupBefore(ws, message, "stock-lure");
@@ -5256,7 +5255,7 @@ async function handleStockLure(ws, message, text) {
   return true;
 }
 
-// 士軒 11/13 17:16：試機手法——同一人先發幾句正常內容才插引流。引流那則判定成立後，同群同人「之前」warmupMinutes（預設 10、上限 30）內的訊息一併靜默刪除（最多 20 則，由近到遠）。
+// 維護者 11/13 17:16：試機手法——同一人先發幾句正常內容才插引流。引流那則判定成立後，同群同人「之前」warmupMinutes（預設 10、上限 30）內的訊息一併靜默刪除（最多 20 則，由近到遠）。
 // 不發群內訊息；群規則擋：learnOnly／excludeChats／warnOnly／noDeleteChats／killSwitch／deleteMessage:false → 一則不刪，只記 warmup-delete-skipped；dryRun 只記 warmup-dry-run。
 // stockLure.enabled=false 時整段不動作。handleShortLineOa 與 handleStockLure 各只在「判定成立」處呼叫一次。
 const WARMUP_MAX = 20;
@@ -5311,7 +5310,7 @@ async function deleteWarmupBefore(ws, lureMessage, tag) {
   }
 }
 
-// 士軒 11/14 11:45–11:50：刪文踢人。看圖引流與 QR 判詐騙共用。
+// 維護者 11/14 11:45–11:50：刪文踢人。看圖引流與 QR 判詐騙共用。
 // 有管理權限（selfCanKick）就逐筆授權踢人（不限 kickChats，略過 GUARD_NO_KICK 全域檔與 kickMode notify，不改 config）；否則刪文。
 // 同人只標注一次（done-removed／done-deleted／failed 其一），視窗內同人其他留言靜默刪。config.lureKick.enabled=false 整條不介入。
 const lureCfgOn = () => config.lureKick?.enabled !== false;
@@ -5364,12 +5363,12 @@ async function handleLureKick(ws, message, flagged, tag) {
   const noMark = learnOnly.has(chatId) || excludedChat(chatId);
   const fallback = async (reason, after = false) => {
     record({ action: "lure-kick-blocked", reason, tag, ...base });
-    // 士軒 11/27 10:13：一般引流（lureNoKick）只刪這一則，不開 30 分鐘靜默刪名單、不往前連刪；確定詐騙照舊。
+    // 維護者 11/27 10:13：一般引流（lureNoKick）只刪這一則，不開 30 分鐘靜默刪名單、不往前連刪；確定詐騙照舊。
     if (!after && !noMark && reason !== "nonscam-invite" && lureChainDeleteAllowed(flagged, config.lureKick)) { lureMark(message, tag); await deleteWarmupBefore(ws, message, tag); }
     if (!await nonScamDeleteHold(ws, message, { ...flagged, lureSingleNotice: true }, tag, fallbackKind)) await deleteOnly(ws, message, { ...flagged, lureSingleNotice: true }, tag, fallbackKind);
   };
   if (flagged.lureNoKick === true) {
-    // 士軒 11/26 13:44：看圖（雙模型 SCAM）判出超高分類別（股票推薦／加好友引流等）→ 踢人群照 high-risk9 踢→回報→刪；其他一般引流照舊只刪不踢。
+    // 維護者 11/26 13:44：看圖（雙模型 SCAM）判出超高分類別（股票推薦／加好友引流等）→ 踢人群照 high-risk9 踢→回報→刪；其他一般引流照舊只刪不踢。
     const vcats = hr9.enabled && hr9.vision !== false && hr9KickChat(chatId) ? hr9VisionCategories(flagged.visionReason ?? "") : [];
     if (vcats.length) {
       const hrEntry = hr9Entry(message, "", vcats, { contentType: "IMAGE", review: flagged.review, reviewModel: flagged.reviewModel, visionLure: true });
@@ -5415,7 +5414,7 @@ async function handleLureKick(ws, message, flagged, tag) {
   finally { kickExceptions.delete(exceptionKey); }
 }
 
-// 士軒 2026-11-13 13:26：短網址展開落到別群／社群邀請（非白名單）→「可能詐騙」刪文＋標注，不踢。
+// 維護者 2026-11-13 13:26：短網址展開落到別群／社群邀請（非白名單）→「可能詐騙」刪文＋標注，不踢。
 // 高風險拉人入群文＋雙模型 SCAM → 刪文＋群內警告；同人同群警告後再發同類，且該群在 shortUrlGroupInvite.kickChats → 逐筆授權踢人（窄例外，擋的條件同 handleShortLineOa）。
 // 與既有 11/12「同一人同一分鐘」規則（handleSameMinute）的關係：same-minute 規則不改、優先。
 // 警告後 60 秒內（以第一則 createdAt 起算）的再貼文會先被 same-minute 刪除、不踢；
@@ -5577,21 +5576,21 @@ async function checkImage(ws, message) {
       return record(withLogDecision({ verdict: "QR_OWN_GROUP", ...entry }, "none"));
     }
     if (GROUP_INVITE.test(content)) noteSplitMove(message, { lure: "qr" }); // 12/24：別群邀請 QR 也是拆開貼的另一半
-    // 士軒 11/19 07:32：偽造受保護名＋他群邀請 QR（本群自己的上面已放行）→ 只刪不踢；先於冒名邀請判斷。
+    // 維護者 11/19 07:32：偽造受保護名＋他群邀請 QR（本群自己的上面已放行）→ 只刪不踢；先於冒名邀請判斷。
     if (!message.senderRole && !whitelist.has(message.senderId) && await handleForgedNameDelete(ws, message, "", { qrContent: content })) return record({ action: "qr-forged-name", ...entry, verdict: "QR_LINE_INVITE" });
     if (await checkImpersonationInvite(ws, message, { invite: true })) return record({ action: "qr-impersonation", ...entry, verdict: "QR_LINE_INVITE" });
     // 11/5 21:02：QR 是群組／社群邀請且命中已確認詐騙邀請碼 → 強特徵，照 10/26 22:59「詐騙群組」刪踢（範圍、排除、只警告、受保護由 remove() 把關）。
     if (scamInviteTickets.length && GROUP_INVITE.test(content) && hasKnownScamInvite(content, scamInviteTickets)) {
       const knownFlag = { ...entry, verdict: "QR_LINE_INVITE", names: [KNOWN_SCAM_INVITE, "外部 LINE 群組／社群邀請 QR code"], score: 6, review: "SCAM", reviewModel: "known-invite" };
-      // 士軒 11/14 11:45–11:50：已知詐騙邀請碼 QR 改走刪文踢人；本來就是 kick 模式的群維持既有 remove（不降級）。
+      // 維護者 11/14 11:45–11:50：已知詐騙邀請碼 QR 改走刪文踢人；本來就是 kick 模式的群維持既有 remove（不降級）。
       if (lureCfgOn() && chatKickMode(message.channelId) !== "kick") return handleLureKick(ws, message, knownFlag, "qr-lure");
       return remove(ws, message, knownFlag);
     }
-    // 士軒 11/4：同人剛貼過帶單語意，接著貼 LINE@／OA QR → 帶單老師引流（刪＋通知，不踢）；不要走 friendNote 軟放行。
+    // 維護者 11/4：同人剛貼過帶單語意，接著貼 LINE@／OA QR → 帶單老師引流（刪＋通知，不踢）；不要走 friendNote 軟放行。
     if (await handleBandanLineOa(ws, message, "", { qrContent: content })) return;
-    // 士軒 11/19 07:36：冒充名人＋LINE@／OA QR → 只刪不踢；放在 friendNote 軟放行之前。
+    // 維護者 11/19 07:36：冒充名人＋LINE@／OA QR → 只刪不踢；放在 friendNote 軟放行之前。
     if (!message.senderRole && !whitelist.has(message.senderId) && await handleFakeCelebLineOa(ws, message, "", { qrContent: content })) return record({ action: "qr-fake-celeb-lineoa", ...entry, verdict: "QR_LINE_INVITE" });
-    // 士軒 11/27 09:01：QR 是別群邀請、讀到群名／介紹、沒有詐騙特徵 → 登記一般群（後面只因「外部邀請 QR／模型覆核」的刪、踢改成只通知）。
+    // 維護者 11/27 09:01：QR 是別群邀請、讀到群名／介紹、沒有詐騙特徵 → 登記一般群（後面只因「外部邀請 QR／模型覆核」的刪、踢改成只通知）。
     if (!message.senderRole && !whitelist.has(message.senderId)) await qrMarkNonScamInvite(message, content);
     // 23:07：個人加好友 QR（ti/p、lin.ee）不算詐騙：只回溫和備註，不覆核、不刪不踢。
     if (config.kickScope?.friendNote !== false && friendAddOnly("", { qrContent: content })) {
@@ -5609,7 +5608,7 @@ async function checkImage(ws, message) {
     const review = await metaReview(`［成員貼出的截圖，QR code 解碼內容］${content}`, qrReviewContext(entry.qrOrigin));
     const flagged = { ...entry, verdict: "QR_LINE_INVITE", names: [entry.qrOrigin === "other" ? "別的社群的 LINE 邀請 QR code" : "外部 LINE 群組／好友 QR code"], review: review.verdict ?? "UNAVAILABLE", reviewModel: review.model };
     if (review.verdict === "SCAM") {
-      // 士軒 11/7：預設只刪文不踢；qr.kickOnConfirmed: true 保留原踢人流程。
+      // 維護者 11/7：預設只刪文不踢；qr.kickOnConfirmed: true 保留原踢人流程。
       if (qr.kickOnConfirmed === true) {
         // 給 qrGraceSeconds 等看看他是不是接著問「這是詐騙嗎」：是就交給詢問者遮蔽，不踢。
         if (questionRedact.enabled && questionRedact.qrGraceSeconds > 0) {
@@ -5631,7 +5630,7 @@ async function checkImage(ws, message) {
         return remove(ws, message, flagged);
       }
       record({ action: "qr-flag", ...flagged });
-      // 士軒 11/14 11:45–11:50：覆核 SCAM 的外部邀請 QR 改走刪文踢人（取代 11/7 只刪不踢）；lureKick.enabled=false 回 11/7 行為。
+      // 維護者 11/14 11:45–11:50：覆核 SCAM 的外部邀請 QR 改走刪文踢人（取代 11/7 只刪不踢）；lureKick.enabled=false 回 11/7 行為。
       if (lureCfgOn()) return handleLureKick(ws, message, flagged, "qr-lure");
       { if (await nonScamDeleteHold(ws, message, flagged, "qr-invite", "qr")) return; return deleteOnly(ws, message, flagged, "qr-invite", "qr"); } // 11/10：跳過刪除時以 qr 類型通知（同 11/7 前原行為）。
     }
@@ -5660,9 +5659,7 @@ const VISION_SYSTEM = `你是 LINE 社群的反詐騙圖片審查員。判斷成
 老師帶單招收、加 LINE 或其他群組的廣告、保證獲利、博弈娛樂城、兼職刷單、假中獎、假客服或假公告、借貸廣告。
 看盤圖、K 線、技術分析、交易所或交易工具 App 畫面、網格／交易機器人畫面、持倉、損益或獲利截圖、對帳單，本身都算 OK（投資社群的日常分享）；只有同時在招人加群、跟單、私訊、入金或保證獲利時才算 SCAM。
 官方 Claude／OpenAI／Grok／Cursor／Codex／Gemini 等技術訂閱、API 用量、invoice／帳單截圖（含把帳單寄到自己信箱），本身都算 OK；只有導向個人收款、非官方網域、或要加私人 LINE／DC／Telegram 才算 SCAM。
-派網（Pionex）等交易所的分享卡、推薦碼／邀請碼、交易所自己的註冊 QR，沒有附 LINE、加好友、加群或外部網址時，都算 OK。
-Muse（Meta 的 AI 助理，官方網站 muse.ai）等 AI 工具 App 自己的邀請碼分享卡或邀請碼截圖（「兌換邀請碼，雙方各得 Muse 代幣」；代幣是 AI 使用額度，不是虛擬貨幣），沒有附 LINE、加好友、加群或官方網站以外的網址時，算 OK。
-一般生活照、風景、食物、寵物、迷因、新聞截圖、一般聊天截圖都算 OK；只是圖裡有數字或文字不代表是詐騙。
+${allowNotes("imageNotes")}一般生活照、風景、食物、寵物、迷因、新聞截圖、一般聊天截圖都算 OK；只是圖裡有數字或文字不代表是詐騙。
 軟體或網站畫面、AI 模型的用量／額度／價格頁、官方服務公告、技術文件、程式碼、終端機、主機設定畫面，都算 OK（這是技術社群的日常分享）。
 假搬家公告（「本群混入詐騙、已建立新群重新審核，請原成員轉移到新群」）是詐騙，算 SCAM，理由寫「要成員轉移到新群」。
 只有圖片本身在「引流或要錢」時才算 SCAM：有 QR code、LINE ID、加好友／加群的邀請、網址，或要人投資、匯款、入金、領獎、兼職接案、色情約會。
@@ -5707,7 +5704,7 @@ async function drainVision() {
   visionBusy = false;
 }
 
-// 反詐 11/14 提案（R7 判 SCAM 但未處置的圖留去識別化紀錄，供事後複審；士軒 11/14 11:53「漏刪的原因要學習，不要又都沒刪到」）。
+// 反詐 11/14 提案（R7 判 SCAM 但未處置的圖留去識別化紀錄，供事後複審；維護者 11/14 11:53「漏刪的原因要學習，不要又都沒刪到」）。
 // 只存 sha256 前 16 碼、判定與理由；不存原圖、暱稱、訊息文字。vision.unhandledLog=false 關閉；vision.unhandledCheckSeconds 預設 90。
 const unhandledScam = new Map();
 const sha16 = (data) => createHash("sha256").update(data).digest("hex").slice(0, 16);
@@ -5762,7 +5759,7 @@ const cloudVisionNodes = [];
 for (let node = vision.llm; node; node = node.fallback) (isLocalModel(singleNode(node)) ? localVisionModels.add(node.model ?? node.capability ?? node.backend ?? "local") : cloudVisionNodes.push(singleNode(node)));
 const cloudVisionChain = cloudVisionNodes.reduceRight((next, node) => ({ ...node, fallback: next }), undefined);
 async function checkWithVision(ws, message, picture) {
-  // 士軒 11/14 11:45–11:50：同人已被判引流（視窗內）→ 漏刪的圖片直接靜默刪，不呼叫模型。
+  // 維護者 11/14 11:45–11:50：同人已被判引流（視窗內）→ 漏刪的圖片直接靜默刪，不呼叫模型。
   if (lureCfgOn() && lureState.active(message.channelId, message.senderId)) return lureFollowupDelete(ws, message);
   if (kicked.has(`${message.channelId} ${message.senderId}`)) return;
   const small = shrinkForModel(picture.mime, Buffer.from(picture.data, "base64"), vision.maxSide);
@@ -5789,15 +5786,15 @@ async function checkWithVision(ws, message, picture) {
   }
   rememberUnhandledScam(message, verdict, reason, usedVision.model ?? "none", picture, small);
   const entry = { chatId: message.channelId, messageId: message.messageId, senderId: message.senderId, senderName: message.senderName, contentType: "IMAGE", verdict: verdict ? `VISION_${verdict}` : "VISION_UNAVAILABLE", names: reason ? [reason] : [], model: usedVision.model ?? "none", ...(recheck ? { cloudRecheck: recheck } : {}), seconds: Math.round((Date.now() - started) / 1000) };
-  // 士軒 11/27 10:14：Robin AI 週報群自己辦的 AI 工作流茶會報名／收據截圖（報名後加入 LINE 群組）放行：不刪、不通知、不開連刪。只限該群＋茶會／報名特徵、沒有強引流訊號。
+  // 維護者 11/27 10:14：範例電子報群自己辦的 AI 工作流茶會報名／收據截圖（報名後加入 LINE 群組）放行：不刪、不通知、不開連刪。只限該群＋茶會／報名特徵、沒有強引流訊號。
   if ((verdict === "SCAM" || verdict === "SCAM_WEAK" || verdict === "UNSURE") && visionEventAllow({ chatId: message.channelId, reason, extraChats: config.lureKick?.eventAllowChats })) {
     record({ action: "vision-event-allow", ...entry, notified: false });
     return;
   }
-  // 士軒 11/4：看圖理由有帶單語意 → 記進 combo，接續 OA QR 可併案；理由本身已含 LINE@ 則直接處置。
+  // 維護者 11/4：看圖理由有帶單語意 → 記進 combo，接續 OA QR 可併案；理由本身已含 LINE@ 則直接處置。
   if (reason) noteBandanLure(message, reason);
   if (reason && await handleBandanLineOa(ws, message, reason, { vision: true })) return;
-  // 士軒 11/14 11:45–11:50：看圖引流（算力租賃／當沖跟單／一般引流）第一層 SCAM(_WEAK)＋看圖覆核 SCAM → 刪文踢人（一般類只刪不踢）。
+  // 維護者 11/14 11:45–11:50：看圖引流（算力租賃／當沖跟單／一般引流）第一層 SCAM(_WEAK)＋看圖覆核 SCAM → 刪文踢人（一般類只刪不踢）。
   // 單一模型 SCAM（覆核非 SCAM／不可用）只記 vision-lure-review-skip 後照原流程。掛在 11/5 vision-lure-kick（全域 notify 下只會通知不刪）、pionex-nolink-skip 與 SCAM_WEAK 分支之前；不成立才照原流程。
   const lureKindSeen = lureCfgOn() && !isFakeGroupImage(reason) ? visionLureKind({ verdict, reason }) : undefined;
   if (lureKindSeen) {
@@ -5826,7 +5823,7 @@ async function checkWithVision(ws, message, picture) {
     record({ action: "pionex-nolink-skip", ...entry });
     return;
   }
-  // 士軒 11/7：假搬家公告被降成 SCAM_WEAK 時也只刪文，不踢人。
+  // 維護者 11/7：假搬家公告被降成 SCAM_WEAK 時也只刪文，不踢人。
   if (verdict === "SCAM_WEAK" && isFakeGroupImage(reason)) {
     const flagged = { ...entry, names: ["圖片假群組公告（要成員轉移到新群）", ...entry.names] };
     record({ action: "suspect-flag", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId, senderName: entry.senderName, names: flagged.names, verdict: entry.verdict, contentType: "IMAGE" });
@@ -5854,7 +5851,7 @@ async function checkWithVision(ws, message, picture) {
   if (verdict === "SCAM" || verdict === "UNSURE") {
     console.log(`【疑似詐騙圖片】${message.senderName}：${verdict}${reason ? `（${reason}）` : ""}`);
     record({ action: "vision-flag", ...entry });
-    // 士軒 11/7：圖片假搬家公告沒有 QR 也刪文；既有踢人群流程不變。
+    // 維護者 11/7：圖片假搬家公告沒有 QR 也刪文；既有踢人群流程不變。
     // 開刪踢的群（踢人群，維護者 10/22 同意）：要求轉移到新群的假群組圖直接當詐騙，照該群踢人條件
     // （第一層看圖要是 Claude；看圖覆核 Grok → Meta：SCAM 踢、沒回應照踢、OK／UNSURE 只通知）。
     if (isFakeGroupImage(reason) && policyOf(message.channelId).kickMode === "kick" && chatKickMode(message.channelId) === "kick") {
@@ -6052,7 +6049,7 @@ async function remindAsker(ws, message, failed, { replyTo = message.messageId, f
 }
 
 // ── 通知群主與管理員 ─────────────────────────────────────────
-// 士軒 11/5 14:43：群內發言總閘（strong-gate.mjs）。訊息內容只放記憶體（最多 5000 則），不進日誌。
+// 維護者 11/5 14:43：群內發言總閘（strong-gate.mjs）。訊息內容只放記憶體（最多 5000 則），不進日誌。
 const gateCfg = { enabled: true, ...(config.outboundGate ?? {}) };
 const contentSeen = new Map();
 // 只存記憶體：成功刪除才入 deletedMessages；其他刪除路徑只供去重，不自動產生錨點。
@@ -6104,7 +6101,7 @@ async function deleteSameMinute(ws, message, anchor, wave) {
   };
   if (followup) record({ ...entry, action: "forged-name-followup-flag" });
   else record({ ...entry, action: "same-minute-flag" });
-  // 反詐 11/14 提案，Grok Bot 06:53 准開工：flag 照常逐則記錄；錨點端整波清理的通知合併成一則，單則晚到照舊逐則通知。
+  // 反詐 11/14 提案，審查者 06:53 准開工：flag 照常逐則記錄；錨點端整波清理的通知合併成一則，單則晚到照舊逐則通知。
   if (wave) wave.senderName ??= message.senderName;
   // 窄版冒名後續：帶 forgedNameDelete 走只刪不踢、不加公告；不計入同分鐘整波通知。
   if (followup) {
@@ -6142,7 +6139,7 @@ async function notifySameMinuteBatch(ws, anchor, wave) {
 }
 async function deleteAnchorNeighbors(ws, anchor) {
   if (!anchor) return;
-  // 反詐 11/14 提案，Grok Bot 06:53 准開工：帳號限制冷卻中不再擴大連鎖清理。
+  // 反詐 11/14 提案，審查者 06:53 准開工：帳號限制冷卻中不再擴大連鎖清理。
   if (deletePacer.coolingDown()) return record({ action: "same-minute-skipped", reason: "account-cooldown", chatId: anchor.chatId, senderId: anchor.senderId, pairedWith: anchor.messageId });
   const wave = newSameMinuteWave();
   for (const neighbor of contentSeen.values()) {
@@ -6169,7 +6166,7 @@ function contentFor(messageId) {
   return m ? { text: textOf(m) || m.noteText || m.text || "", qrContent: m.qrContent, fileName: m.fileName, fileInvite: m.fileInvite } : {};
 }
 function gateSend(entry, kind, content = contentFor(entry?.messageId)) {
-  // 12/4（士軒「踢人刪文時一定要告知理由」）：已經執行的刪文／踢人，完成通知（附理由）一定發，不看有沒有強特徵——
+  // 12/4（維護者「踢人刪文時一定要告知理由」）：已經執行的刪文／踢人，完成通知（附理由）一定發，不看有沒有強特徵——
   // 線上 11/15–12/4 冒名刪文 7 次全部因為「沒有強特徵」被擋掉通知，變成悄悄刪。排除群、只學習群、kill switch 照舊不發（這些群本來就不刪不踢）。
   if (DONE_KINDS.has(kind)) {
     if (excludedChat(entry?.chatId) || learnOnly.has(entry?.chatId) || killSwitchOn()) { record({ action: "outbound-gated", kind, reason: "done-notice-policy", chatId: entry?.chatId, messageId: entry?.messageId }); return false; }
@@ -6195,7 +6192,7 @@ function gateSend(entry, kind, content = contentFor(entry?.messageId)) {
     }
   }
   const gate = outboundGate(entry, content, { enabled: gateCfg.enabled !== false });
-  // 士軒 11/17 08:34：冒名＋連結／假公告只通知；排除群、只學習群、kill switch、真管理員／白名單照舊不發。
+  // 維護者 11/17 08:34：冒名＋連結／假公告只通知；排除群、只學習群、kill switch、真管理員／白名單照舊不發。
   if (gate.send && gate.feature === STRONG_IMPERSONATION_NOTICE) {
     const origin = contentSeen.get(entry?.messageId) ?? { channelId: entry?.chatId, senderId: entry?.senderId, senderName: entry?.senderName };
     const blocked = impersonationNoticeBlock({ excluded: excludedChat(entry?.chatId), learnOnly: learnOnly.has(entry?.chatId), killSwitch: killSwitchOn(), protectedSender: neverKick(origin) });
@@ -6206,7 +6203,7 @@ function gateSend(entry, kind, content = contentFor(entry?.messageId)) {
     return true;
   }
   if (gate.send) return true;
-  // 士軒 11/14 11:45–11:50：看圖引流（雙模型）群內標注窄例外；排除群與 kill switch 不放行。
+  // 維護者 11/14 11:45–11:50：看圖引流（雙模型）群內標注窄例外；排除群與 kill switch 不放行。
   if (lureGateAllows(entry, kind) && !excludedChat(entry?.chatId) && !killSwitchOn()) return true;
   // 11/12 只放行群內標注；排除群與 kill switch 不放行例外，既有強特徵通知照舊。
   if ((kind === "link-score" || kind === "suspect") && !excludedChat(entry?.chatId) && !killSwitchOn()) {
@@ -6224,7 +6221,7 @@ function gateSend(entry, kind, content = contentFor(entry?.messageId)) {
   return false;
 }
 /**
- * 12/7（士軒「都直接完成，這些本來就應該及時改進」）：一般成員的搬家文（規則層假群組公告／假群組連結／催促加入新群）、
+ * 12/7（維護者「都直接完成，這些本來就應該及時改進」）：一般成員的搬家文（規則層假群組公告／假群組連結／催促加入新群）、
  * 兩層「不同模型」都判 SCAM、原始規則分數 ≥6、不是提醒口氣 → 通知直接寫「這是詐騙」（用 suspect 類型），出站閘放行。
  * 只決定通知用語與出站閘，不刪不踢（踢人群照 kickGroupDualScam 刪文）。outboundGate.fakeMoveDualScam:false 關掉。
  */
@@ -6277,7 +6274,7 @@ function noticeAdmins(chatId, excludeIds = [], { noPermission = false } = {}) {
   if (policy.mention === false) return [];
   return safeMentionTargets(mentionTargets(adminsOf(chatId), selfCanKick(chatId) && !noPermission), { excludeIds: [...excludeIds, ...mentionExcludeIds(policy)] });
 }
-// 12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）：本帳號在這群沒有管理權，或這次踢不掉／刪不掉（failed、*-failed、shop-noperm、
+// 12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）：本帳號在這群沒有管理權，或這次踢不掉／刪不掉（failed、*-failed、shop-noperm、
 // 踢人請求被拒的 9.9 分補發），通知一定 @ 管理員（照舊最多 3 位，mention=false／mentionExclude 的群照舊）＋發文的詐騙帳號（不佔名額）；
 // 管理員很久沒講話、守衛不確定 LINE 服務准不准 @ 的也先試，被退回再縮小名單（notice.mjs）。
 const NO_PERMISSION_KINDS = new Set(["failed", "shop-noperm"]);
@@ -6285,9 +6282,9 @@ function noPermissionNotice(entry, kind) {
   return !selfCanKick(entry?.chatId) || NO_PERMISSION_KINDS.has(kind) || String(kind ?? "").endsWith("-failed") || entry?.kickRefused === true;
 }
 
-// 士軒 12/2 16:21「沒權限的群才 @管理員」：原本 9.9 分（high-risk-99／stock-lure-99 等）用的 noticeAdminsAlways（能踢人的群也 @）已拿掉，
+// 維護者 12/2 16:21「沒權限的群才 @管理員」：原本 9.9 分（high-risk-99／stock-lure-99 等）用的 noticeAdminsAlways（能踢人的群也 @）已拿掉，
 // 一律走上面的 noticeAdmins（能踢人的群不 @、沒權限的群才 @；policy.mention=false、mentionExclude 照舊）。
-// 12/14 士軒「@的前幾位都會是管理員 有皇冠標誌的」：知道這群的皇冠名單（refreshCrown）時以名單為準，最近講過話的排前面；
+// 12/14 維護者「@的前幾位都會是管理員 有皇冠標誌的」：知道這群的皇冠名單（refreshCrown）時以名單為準，最近講過話的排前面；
 // 不知道名單時照舊用守衛自己從訊息學到的（notify.mentionLearned）。設定檔指定的照舊排前面，群主排第一，最多 20 位（伺服器上限）。
 function adminsOf(chatId) {
   const configured = [];
@@ -6302,7 +6299,7 @@ function adminsOf(chatId) {
   });
 }
 
-// 12/14 士軒「@的前幾位都會是管理員 有皇冠標誌的」：連上 LINE 服務後向它要各守護群（notify.chats 的社群）
+// 12/14 維護者「@的前幾位都會是管理員 有皇冠標誌的」：連上 LINE 服務後向它要各守護群（notify.chats 的社群）
 // 的群主／共同管理員名單（managers:list，唯讀），之後每 notify.crownRefreshHours（預設 3）小時更新一次；查不到的群照舊用學到的管理員。
 // 舊版 LINE 服務不認得 managers:list（錯誤沒有 requestId，只能等逾時 notify.crownTimeoutMs，預設 15 秒）：第一群就逾時時這條連線不再問，
 // LINE 服務重啟後重連會再試。收到聊天室清單後等 notify.crownDelayMs（預設 5 秒）才問，不跟補掃搶。
@@ -6349,20 +6346,20 @@ function noticeReason(entry) {
   return items.length ? `（${items.join("、")}）` : "";
 }
 
-// Grok Bot 11/15 08:30 裁決：同群同一人的文字類疑似詐騙通知只發第一則，之後不同訊息只記錄不發送（刪除不受影響）。
+// 審查者 11/15 08:30 裁決：同群同一人的文字類疑似詐騙通知只發第一則，之後不同訊息只記錄不發送（刪除不受影響）。
 // 視窗預設沿用 lureKick（30 分鐘），可設 notifyOnce.windowMinutes（上限 180）。
-// 12/3：第一則紀錄存檔（logs/notify-once-state.json，600），守衛重啟後讀回，同群同人重啟前後仍只通知一次（上井 07:33／07:34 就是重啟清空造成）。
+// 12/3：第一則紀錄存檔（logs/notify-once-state.json，600），守衛重啟後讀回，同群同人重啟前後仍只通知一次（範例 07:33／07:34 就是重啟清空造成）。
 const notifyOnceCfg = { enabled: true, ...config.notifyOnce };
 const notifyOnce = new NotifyOnceState({ file: join(logDir, "notify-once-state.json") });
-// 12/14（士軒「同一人連續張貼的詐騙，直接踢掉 只需進行一次提醒 不要連續貼，沒有管理員權限的需要標注管理員一次 不要連續發文」
+// 12/14（維護者「同一人連續張貼的詐騙，直接踢掉 只需進行一次提醒 不要連續貼，沒有管理員權限的需要標注管理員一次 不要連續發文」
 //        「相同的群組子群如果有相同的就不再額外進行標註回應，只需要發布一次踢人回應就可以了，避免連續發文造成我的帳號連續回應被鎖」）：
 // 同一人（社群成員＝整個社群合計）在 notify.personOnceMinutes（預設 60）內只發一則一般通知＋一則踢人結果，踢過（含靜默踢）就不再發。
 // 存檔 logs/person-notice-state.json（600），重啟後讀回。notify.personOnceMinutes=0 關閉。詳見 person-notice.mjs。
 const personNotice = new PersonNoticeState({ file: join(logDir, "person-notice-state.json") });
 const personNoticeWin = personNoticeWindowMs(config.notify ?? {});
 const markPersonKicked = (entry) => { try { personNotice.markKicked(entry?.chatId, entry?.senderId, entry?.messageId, personNoticeWin || undefined); } catch { /* 只影響少發通知 */ } };
-// 12/14（士軒「最好是連詐騙的id 也使用@標注該用戶避免該詐騙用戶更名收回內容重發造成誤判」）：他還在群裡的通知，結尾加一行 @發文帳號。
-// 管理員排在前面；12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）起這個 @ 不佔「最多 @ 3 位管理員」的名額，不再讓位。
+// 12/14（維護者「最好是連詐騙的id 也使用@標注該用戶避免該詐騙用戶更名收回內容重發造成誤判」）：他還在群裡的通知，結尾加一行 @發文帳號。
+// 管理員排在前面；12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）起這個 @ 不佔「最多 @ 3 位管理員」的名額，不再讓位。
 // 已移出、測試模式、詢問型連結（發文的人是在問，不是詐騙者）不加；「無法辨識、請人工審核」（unrecognized-review）還沒判定是詐騙，也不加
 // （12/14 第三輪檢查時補上：「請大家認明這個帳號」是在講詐騙者，不能套在還沒判定的人身上）。notify.mentionSender=false 關閉。
 const SENDER_MENTION_SKIP_KINDS = new Set(["done-removed", "high-risk-99-removed", "dry-run-removed", "dry-run-deleted", "foreign-invite-link", "unrecognized-review"]);
@@ -6389,7 +6386,7 @@ function announcedReasonOf(chatId, senderId) {
   if (hit.until < Date.now()) { announcedReasons.delete(key); return ""; }
   return hit.reason;
 }
-// ── 12/4 第三輪（士軒「有時候會被群組的自動機器人刪除內容，因為有設定阻擋 會直接被清理」）──
+// ── 12/4 第三輪（維護者「有時候會被群組的自動機器人刪除內容，因為有設定阻擋 會直接被清理」）──
 // 群組自己的自動機器人（禁用關鍵字）會把含禁字的訊息直接清掉，守衛發的通知也一樣；清掉了，群裡就看不到踢人／刪文的理由。
 // LINE 服務會把「某則訊息被收回／刪掉」轉給守衛（message:unsend）。守衛自己剛發的通知在 removedNoticeWindowMs（預設 20 秒）內被清掉＝撞到禁字：
 // 記一筆 notice-removed（哪一類通知、用了哪些理由，之後好把那個字加進 notify.blockedWords），
@@ -6426,12 +6423,12 @@ function rememberAnnouncedReason(entry, kind) {
   announcedReasons.set(`${entry.chatId} ${entry.senderId}`, { reason, until: Date.now() + 30 * 60_000 });
   if (announcedReasons.size > 2000) announcedReasons.delete(announcedReasons.keys().next().value);
 }
-// 反詐 11/14 提案，Grok Bot 06:53 准開工：帳號限制冷卻中只靜音「刪除預告」與「刪除失敗」通知；其他通知照常。
+// 反詐 11/14 提案，審查者 06:53 准開工：帳號限制冷卻中只靜音「刪除預告」與「刪除失敗」通知；其他通知照常。
 const COOLDOWN_QUIET_KINDS = new Set(["link-delete", "link-delete-failed"]);
 function buildNotice(entry, kind, admins) {
-  // 士軒 11/26 13:44／13:49：超高分（只通知群）、超高分踢人完成回報、無法辨識人工審核。短句、不點名、不帶連結；@管理員（mention 關閉的群不 @）。
+  // 維護者 11/26 13:44／13:49：超高分（只通知群）、超高分踢人完成回報、無法辨識人工審核。短句、不點名、不帶連結；@管理員（mention 關閉的群不 @）。
   if (HR9_KINDS.has(kind)) return buildHr9Notice(entry, kind, admins);
-  // 士軒 11/26 09:12：只通知群的股票引流標注：短句、不點名（重送也不加對象暱稱）、不帶連結，@管理員；（AI代理）由 notice.mjs withAgentLabel 統一加在結尾。
+  // 維護者 11/26 09:12：只通知群的股票引流標注：短句、不點名（重送也不加對象暱稱）、不帶連結，@管理員；（AI代理）由 notice.mjs withAgentLabel 統一加在結尾。
   if (kind === "stock-lure-99") {
     let text = scrubNotice(`⚠️ 反詐小幫手：詐騙評分 ${STOCK_LURE9_NOTICE_SCORE} 分，AI 辨識這是詐騙連結，請不要點擊、不要加對方 LINE、不要匯款。`, blockedWords);
     const mentions = [];
@@ -6447,12 +6444,12 @@ function buildNotice(entry, kind, admins) {
     return { text, mentions };
   }
   if (kind === "foreign-invite-link") return { text: scrubNotice("⚠️ 反詐小幫手：這個連結疑似詐騙，請不要點擊。", blockedWords), mentions: [] };
-  // 士軒 12/2 16:21「已確認的改成直接寫是詐騙」：先依原始判定紀錄算「已確認」（只讀，不改任何決策），再清暱稱。
+  // 維護者 12/2 16:21「已確認的改成直接寫是詐騙」：先依原始判定紀錄算「已確認」（只讀，不改任何決策），再清暱稱。
   const confirmation = noticeConfirmedFor(entry, kind);
   // 不引用詐騙內容：暱稱去掉網址／ID／禁字，理由只放規則名稱（模型長句不放）。
   entry = { ...entry, senderName: safeName(entry.senderName, blockedWords) };
   const reason = noticeReason(entry);
-  // 12/4（士軒「踢人刪文時一定要告知理由」）：已移出／已刪除一定寫「（原因：…）」（白話理由見 action-reason.mjs）。
+  // 12/4（維護者「踢人刪文時一定要告知理由」）：已移出／已刪除一定寫「（原因：…）」（白話理由見 action-reason.mjs）。
   // 同分鐘整波清除沿用這個人上一則公告過的理由；沒有就寫「同一人連續貼的同類訊息」。
   const why = kind === "done-deleted-batch" ? `（${announcedReasonOf(entry.chatId, entry.senderId) ? `原因同前一則：${announcedReasonOf(entry.chatId, entry.senderId)}` : `原因：${REASON_SAME_SENDER}`}）`
     : kind === "done-removed" || kind === "done-deleted" ? actionWhy(confirmation.confirmed ? { ...entry, names: (entry.names ?? []).filter((n) => !String(n ?? "").trim().startsWith("疑似")) } : entry) : "";
@@ -6539,7 +6536,7 @@ async function preNotify(ws, entry, kind, opts) {
     record({ action: "pre-notice-skipped", reason: "not-admin", kind, chatId: entry.chatId, messageId: entry.messageId });
     return false;
   }
-  // 12/14（士軒「只需要發布一次踢人回應就可以了，避免連續發文造成我的帳號連續回應被鎖」）：踢人前的「處理中」預告不發，
+  // 12/14（維護者「只需要發布一次踢人回應就可以了，避免連續發文造成我的帳號連續回應被鎖」）：踢人前的「處理中」預告不發，
   // 結果由「已移出」（或「無法移除，請管理員處理」）一則交代；踢人請求沒送出時由呼叫端補一則「疑似詐騙，請管理員確認」。notify.kickPreview=true 回舊行為。
   if ((kind === "removed" || opts?.kickPreview === true) && notify.kickPreview !== true) {
     record({ action: "pre-notice-skipped", reason: "kick-result-follows", kind, chatId: entry.chatId, messageId: entry.messageId });
@@ -6556,7 +6553,7 @@ function kickNotSentNotice(ws, entry) {
 /** 發通知；真的送出回 true。force：不受冷卻限制（處置失敗的補充通知）。 */
 async function notifyAdmins(ws, entry, kind, { force = false } = {}) {
   if (!notify.enabled || !entry?.chatId) return false;
-  // 士軒 11/26 09:12：待標 9.9 分的訊息，一般「只通知」不另發（改由 lure9Finish 發 9.9 分標注）。
+  // 維護者 11/26 09:12：待標 9.9 分的訊息，一般「只通知」不另發（改由 lure9Finish 發 9.9 分標注）。
   if (lure9Replaces(entry, kind)) return false;
   // 11/22 窄版冒名後續：只刪不踢、不加預告／失敗／整波公告。12/4 起「已刪除（原因：…）」照發（同人 30 分鐘內只講一次），不再悄悄刪。
   if (entry.quietDelete === true && (kind === "link-delete" || kind === "link-delete-failed" || kind === "done-deleted-batch")) {
@@ -6575,10 +6572,10 @@ async function notifyAdmins(ws, entry, kind, { force = false } = {}) {
   // 10/27 F：一般連結的「可能詐騙」評分只在 > 0 分時貼（0 分、一般分享、一般投資訊息不貼）。
   if (!shouldPostLinkScore({ kind, score: entry.score })) { record({ action: "link-score-zero-skip", chatId: entry.chatId, messageId: entry.messageId, senderId: entry.senderId }); return false; }
   const now = Date.now();
-  // 士軒 11/10「每次對方發出就標」：有 messageId 時只擋「同一則訊息」重複通知（force 的處置結果通知不擋）；新的一則不受每群冷卻限制。
+  // 維護者 11/10「每次對方發出就標」：有 messageId 時只擋「同一則訊息」重複通知（force 的處置結果通知不擋）；新的一則不受每群冷卻限制。
   const seen = noticeSeenBefore(entry.chatId, entry.messageId);
   if (!force && seen === true) { record({ action: "notify-skipped", reason: "same-message", kind, chatId: entry.chatId, messageId: entry.messageId, senderName: entry.senderName }); return false; }
-  // Grok Bot 11/15 08:30 裁決：同群同人文字類通知只發第一則；force 也不例外（force 只略過冷卻），同一則訊息（預告＋完成）一律放行。
+  // 審查者 11/15 08:30 裁決：同群同人文字類通知只發第一則；force 也不例外（force 只略過冷卻），同一則訊息（預告＋完成）一律放行。
   const applies = notifyOnceCfg.enabled !== false && notifyOnceApplies(entry, kind, { contentType: contentSeen.get(entry.messageId)?.contentType });
   // 12/4：踢人一定公告；刪文在這個人的處置理由還沒講過時也一定公告（先前只發過「疑似」通知不算講過理由）。講過之後同人 30 分鐘內照舊只發第一則。
   const firstActionNotice = kind === "done-removed" || (kind === "done-deleted" && !announcedReasonOf(entry.chatId, entry.senderId));
@@ -6632,7 +6629,7 @@ async function notifyAdmins(ws, entry, kind, { force = false } = {}) {
   // 冒名類不寫出仿冒的名字：不引用重送時也不加「（對象：名字）」。
   const aboutName = done || impersonator || kind === "foreign-invite-link" || kind === "stock-lure-99" || HR9_KINDS.has(kind) ? undefined : entry.senderName;
   const { answer: reply, tried, replied, held, mentionedIds } = await sendNotice((frame) => call(ws, frame), { chatId: entry.chatId, text, mentions, replyTo: done ? undefined : entry.messageId, canMention: speakerOk, tryUnverified, pinnedIds, aboutName, sleep, retryDelayMs: notify.retryDelayMs ?? 2500, backoffMs: notify.backoffMs ?? 5000, onFailure: (f) => noteSendFailure(ws, { ...f, chatId: entry.chatId, messageId: entry.messageId, kind }), ...(holdNotifyRetry ? { pauseRetry: () => deletePacer.coolingDown() } : {}) });
-  // Grok Bot 11/14 22:18 交辦：帳號冷卻中暫停重送，冷卻結束後補送一次（刪除預告／刪除失敗這類靜音通知不補送）。
+  // 審查者 11/14 22:18 交辦：帳號冷卻中暫停重送，冷卻結束後補送一次（刪除預告／刪除失敗這類靜音通知不補送）。
   if (held === true) {
     record({ action: "notify-held-cooldown", kind, chatId: entry.chatId, messageId: entry.messageId, code: reply.code, attempts: tried.length, until: deletePacer.until() });
     if (COOLDOWN_QUIET_KINDS.has(kind)) record({ action: "notify-resend-skipped", reason: "quiet-kind", chatId: entry.chatId, messageId: entry.messageId, kind });
@@ -6737,7 +6734,7 @@ async function requestSummary(ws, message, command) {
 async function runSummary(ws, chatId, command, { collectOnly = false, only, until = Infinity } = {}) {
   const started = Date.now();
   const deadline = started + summaryCfg.timeoutMs;
-  // 士軒 11/4：所有整理入口一律卡在最近 maxHistoryDays（預設 7）天。
+  // 維護者 11/4：所有整理入口一律卡在最近 maxHistoryDays（預設 7）天。
   const since = clampSummarySince(command, started, summaryCfg.maxHistoryDays ?? SUMMARY_DEFAULTS.maxHistoryDays);
   const items = [];
   const flagged = flaggedMessageIds();
@@ -7079,7 +7076,7 @@ async function handleNote(ws, chatId, note, found = {}) {
   if (redPacketAllowed(chatId, text)) return record({ action: "note-checked", ...base, verdict: "RED_PACKET_ALLOWED" });
   // 記事本沒有附作者身分，真管理員沒在聊天室講過話就認不出來 → 另外看皇冠名單（12/25）。
   const protectedAuthor = Boolean(note.authorId) && (neverKick(message) || protectedMembers.some((entry) => entry.ids.has(note.authorId)) || botIds.has(note.authorId) || crownManager(chatId, note.authorId));
-  // 12/10（士軒：Muse 邀請碼「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注」）：記事本裡的官方邀請碼分享也不判、不通知、不送模型
+  // 12/10（維護者：Muse 邀請碼「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注」）：記事本裡的官方邀請碼分享也不判、不通知、不送模型
   // （跟聊天訊息同一份排除名單 official-invite.mjs）。暱稱冒充管理員的照舊往下判。kickScope.officialInviteSkip:false 可關。
   if (config.kickScope?.officialInviteSkip !== false && !protectedAuthor && officialInviteShare(sanitizeLinks(text).text).ok) {
     const adminNamesEarly = [...(chatAdmins.get(chatId)?.values() ?? []).map((a) => a?.name).filter(Boolean), ...sameCommunityAdminNames(chatId)];
@@ -7119,7 +7116,7 @@ async function handleNote(ws, chatId, note, found = {}) {
   // 11/18 維護者「記事本也要刪文」（Grok Bot 核准）：同社群同一篇只處理一次（嘗試刪除或已通知過）。
   const firstHandled = noteDeleteLedger.get(squareOf(chatId), note.postId);
   if (firstHandled && firstHandled.chatId !== chatId) return record({ action: "note-duplicate-skip", ...entry, firstChatId: firstHandled.chatId });
-  // 12/25（士軒「記事本也要確認」）：記事本裡的假換群也要兩個模型都判詐騙（或打開連結確認）；作者冒用管理員名字的就連人踢。
+  // 12/25（維護者「記事本也要確認」）：記事本裡的假換群也要兩個模型都判詐騙（或打開連結確認）；作者冒用管理員名字的就連人踢。
   if (!protectedAuthor && !old) {
     noteConfirmedMove(message, result, text);
     found.impersonator = await noteImpersonator(ws, message);
@@ -7145,7 +7142,7 @@ async function handleNote(ws, chatId, note, found = {}) {
     if (block === "already-attempted") return record({ action: "note-delete-skipped", ...entry, reason: block });
     if (block) record({ action: "note-delete-skipped", ...entry, reason: block });
     else if (await noteLegacyNonScamHeld(message, entry, text, expanded, result)) {
-      // 12/4 Grok Bot 裁定：舊條件讀到正常群 → 不刪，只通知。
+      // 12/4 審查者 裁定：舊條件讀到正常群 → 不刪，只通知。
       if (action === "none") action = "notify";
     } else {
       // 先登記再送：保證同一篇只試一次，失敗也不重試。
@@ -7153,7 +7150,7 @@ async function handleNote(ws, chatId, note, found = {}) {
       const frame = await call(ws, { type: "note:delete", chatId, postId: note.postId }, 60_000);
       if (frame?.type === "note:deleted") {
         const already = frame.already === true;
-        // 11/28 11:16（Grok Bot 准，只修紀錄、不改動作）：先定案實際動作（已送 note:delete 並刪成功＝delete）再寫 log，
+        // 11/28 11:16（審查者 准，只修紀錄、不改動作）：先定案實際動作（已送 note:delete 並刪成功＝delete）再寫 log，
         // 讓 noteAction 反映真實動作（11/28 10:46 Gemini 實際刪文卻記 notify）。already=true 時動作也是 delete（服務端已刪過），由 already 欄位區分。
         entry.noteAction = "delete";
         record({ action: "note-deleted", ...entry, already });
@@ -7218,7 +7215,7 @@ async function noteInviteParityCheck(ws, { chatId, note, message, text, result, 
 }
 
 /**
- * 12/4 Grok Bot 裁定：舊的記事本刪文條件（第一層、覆核都 SCAM，11/18 已上線）在刪文前，也走同一個邀請頁放行。
+ * 12/4 審查者 裁定：舊的記事本刪文條件（第一層、覆核都 SCAM，11/18 已上線）在刪文前，也走同一個邀請頁放行。
  * 共用 noteNonScamInviteHeld／nonScamInviteHeld，不複製。沒有邀請連結（一般詐騙網址）不讀頁、不放行，行為不變。
  * 只在舊條件（雙 SCAM）時檢查；新條件已在 noteInviteParityCheck 走過同一函式。只回 true／false，不刪、不踢。
  */
@@ -7232,7 +7229,7 @@ async function noteLegacyNonScamHeld(message, entry, text, expanded, result) {
 }
 
 /**
- * 士軒 11/27 09:01「不符合詐騙特徵的群組也可以不踢不刪文」在記事本的對應（12/4 Grok Bot 裁定：士軒 11/18 原話是「比照聊天訊息的刪文規則」）。
+ * 維護者 11/27 09:01「不符合詐騙特徵的群組也可以不踢不刪文」在記事本的對應（12/4 審查者 裁定：維護者 11/18 原話是「比照聊天訊息的刪文規則」）。
  * 與聊天室共用同一組函式：邀請頁讀取＋放行判斷 qrMarkNonScamInvite（讀公開邀請頁群名／介紹、確認沒有五類、不是已知詐騙邀請碼／冒名 → 登記一般群）、
  * 放行查詢 nonScamInviteHeld（同 nonScamDeleteHold 的判斷；登記過且沒有別的詐騙特徵 → 不刪）。讀不到、讀到詐騙特徵、冒名 → 不登記 → 照聊天室的做法（不放行，照規則刪）。
  * 前置條件與 nonScamDeleteHold 相同（排除群、learnOnly、受保護者、warnOnly、noDelete、kill switch、deleteMessage=false 這些本來就不會刪，不必讀頁）。只讀公開頁，不寫、不刪、不踢。
@@ -7249,7 +7246,7 @@ async function noteNonScamInviteHeld(message, entry, inviteContent) {
 async function notifyNote(ws, entry, note, mode) {
   const { deleting = false, deleted = false } = mode && typeof mode === "object" ? mode : { deleting: mode === true };
   if (!notify.enabled || !notifyChats.has(entry.chatId)) { record({ action: "note-flag", ...entry, notified: false, reason: "chat-not-allowed" }); return; }
-  // 12/4（士軒「踢人刪文時一定要告知理由」）：已經刪掉的記事本，公告（附白話理由）一定發，不看強特徵（線上 30 次刪記事本有 10 次沒公告）；
+  // 12/4（維護者「踢人刪文時一定要告知理由」）：已經刪掉的記事本，公告（附白話理由）一定發，不看強特徵（線上 30 次刪記事本有 10 次沒公告）；
   // 排除群、只學習群、kill switch 照舊不發。沒刪的照舊過發話閘。
   if (deleted) {
     if (excludedChat(entry.chatId) || learnOnly.has(entry.chatId) || killSwitchOn()) { record({ action: "outbound-gated", kind: "note", reason: "done-notice-policy", chatId: entry.chatId, notePostId: entry.notePostId }); return; }
@@ -7259,7 +7256,7 @@ async function notifyNote(ws, entry, note, mode) {
   const askingInvite = !needsAdmin && !deleted && entry.foreignInvite === true && entry.review === "SCAM" && inviteAskingOrWarning(noteText(note.text));
   let { text, mentions } = askingInvite ? buildNotice(entry, "foreign-invite-link", [])
     : buildNoteNotice({ snippet: noteSnippet(note.text, blockedWords), reason: deleted ? actionWhy(entry) : noticeReason(entry), authorName: note.authorName ? safeName(note.authorName, blockedWords) : undefined, admins, deleting, deleted, needsAdmin }, blockedWords);
-  // 12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）：沒權限的群，記事本通知也 @ 貼文的人（不佔管理員名額，LINE 退回再拿掉）。
+  // 12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）：沒權限的群，記事本通知也 @ 貼文的人（不佔管理員名額，LINE 退回再拿掉）。
   const notePerm = !askingInvite && (needsAdmin || (!deleted && !selfCanKick(entry.chatId)));
   const pinnedIds = [];
   if (notePerm && notify.mentionSender !== false && entry.senderId && entry.senderId !== me && !whitelist.has(entry.senderId)) {
@@ -7621,12 +7618,12 @@ if (catchUp.scanMinutes > 0 && periodicCatchUpMinutes > 0) {
 // 即時推播停擺偵測（guard/live-stall.mjs）：疑似停推時把上面的定期補掃提早到每 catchUp.stallIntervalMinutes（預設 3）分鐘，
 // 一收到即時訊息就回到原本間隔。只改補掃間隔；補掃內容、踢／刪／計分規則都不變。
 const liveStall = new LiveStallWatch(liveStallOptions(catchUp));
-// 12/16 Grok Bot 准做：守衛自己送出的訊息，LINE 服務會直接轉回守衛（hub：「LINE sends no live event for our own messages」），
+// 12/16 審查者 准做：守衛自己送出的訊息，LINE 服務會直接轉回守衛（hub：「LINE sends no live event for our own messages」），
 // 這不是 LINE 推來的，不算推播恢復，也不刷新「上一則即時訊息時間」。
 // 只認 LINE 服務回的訊息 id：守衛每次送出成功，LINE 服務回 sent＋messageId，守衛記進 sentByBot／sentWaiting；
 // 轉回來的那則 message frame 帶同一個 messageId。LINE 服務是先轉回訊息、再回 sent（同一個 WS 連線，順序固定），
 // 所以收到時先等 OWN_ECHO_WAIT_MS，再比對 id。不看暱稱、不看內容、不看送出者：別人改暱稱或模仿通知文字都影響不到；
-// 本人（阿軒）用手機發的訊息 LINE 會推來，id 不在守衛送出清單裡，照舊算即時推播。
+// 本人用手機發的訊息 LINE 會推來，id 不在守衛送出清單裡，照舊算即時推播。
 // 這段期間若補掃判定停推，最多晚 OWN_ECHO_WAIT_MS 才記恢復，不影響其他判斷。
 const OWN_ECHO_WAIT_MS = 1500;
 function isGuardSentId(messageId) {
@@ -7713,7 +7710,7 @@ if (pushProbe.enabled) {
   setTimeout(() => { if (pushProbe.enabled) record({ action: "push-probe-config", intervalMinutes: pushProbe.intervalMs / 60_000, limit: pushProbe.limit, minAgeSeconds: pushProbe.minAgeMs / 1000, chats: probeChats().length, callsPerHour: probeCallsPerHour(probeChats().length, pushProbe) }); }, 60_000).unref?.();
 }
 
-// ── 生圖指令（士軒 11/27 11:15–11:16：「加進 LINE 機器人，群友可以打指令生圖」）────────────
+// ── 生圖指令（維護者 11/27 11:15–11:16：「加進 LINE 機器人，群友可以打指令生圖」）────────────
 // 預設關（imageGen.enabled=false）、只在 imageGen.chats 白名單群；金鑰從環境變數（imageGen.apiKeyEnv，預設 AGNES_API_KEY）讀。
 // 傳圖：下載 Agnes 圖（只允許 https＋名單主機）後 POST /api/media/upload（loopback＋既有 bot token）。失敗或尚未部署／未重啟 LINE 服務時，改回引用指令的圖片連結文字。不主動發訊、不加好友、不入群。
 // 只有乾淨指令（描述沒連結／聯絡方式／金錢字眼、發言者沒冒用受保護名字、沒被判引流或踢過）才跳過反詐判斷；其餘照一般流程。
@@ -7759,7 +7756,7 @@ function membersOf(chatId) {
   return [...out.values()];
 }
 
-// 12/2 @ 頭貼即時查（士軒 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）：生圖／生影片要用 @ 的頭貼、手上沒有 pictureId 時，
+// 12/2 @ 頭貼即時查（維護者 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）：生圖／生影片要用 @ 的頭貼、手上沒有 pictureId 時，
 // 向 LINE 服務 POST /api/member/picture（loopback＋既有 bot token）查一次；查到記進快取並回寫 memberProfiles。LINE 還沒裝新端點（404／405）或連不到就退回原行為、10 分鐘內不再打。
 // 開關 imageGen.avatarLookup（預設開；false＝完全不查）；端點預設由 imageGen.lineUploadUrl 或守衛 WS 位址推出，可用 imageGen.lineMemberPictureUrl 指定（只收 loopback http）。
 // 查詢在呼叫端已佔好的同時上限名額裡跑（imageGenInFlight／videoGenInFlight），每次 avatarLookupTimeoutSeconds（預設 6 秒）逾時。日誌只記 id 前綴。
@@ -7798,19 +7795,19 @@ function mediaCommandOpts(message) {
 /** 是白名單群的乾淨生圖指令就回 { prefix, prompt }，否則 null（null＝照一般流程，行為與未加本功能相同）。 */
 function imageGenCommand(message) {
   if (!imageGen.enabled || !imageGen.chats.includes(message?.channelId)) return null;
-  if (message.unsent || message.card || (message.contentType && message.contentType !== "NONE")) return null; // 士軒 11/27 15:39：只學習群只要列在 imageGen.chats 也認生圖指令（沒列的 learnOnly 群本來就不在名單）
+  if (message.unsent || message.card || (message.contentType && message.contentType !== "NONE")) return null; // 維護者 11/27 15:39：只學習群只要列在 imageGen.chats 也認生圖指令（沒列的 learnOnly 群本來就不在名單）
   if (typeof message.text !== "string" || !message.text) return null;
   if (message.senderId === me || isSelf(message.channelId, message.senderId)) return null;
   const command = parseImageCommand(message.text, imageGen.prefixes, mediaCommandOpts(message));
   if (!command) return null;
-  // 士軒 11/27 20:50「一般成員生圖也可以 @ 人」：所有人的 @某人 都不算不乾淨；連結／聯絡方式／長數字／金錢字眼照擋。
+  // 維護者 11/27 20:50「一般成員生圖也可以 @ 人」：所有人的 @某人 都不算不乾淨；連結／聯絡方式／長數字／金錢字眼照擋。
   if (dirtyPromptReason(command.prompt)) return null;
   if (kicked.has(`${message.channelId} ${message.senderId}`)) return null;
   if (lureCfgOn() && lureState.active(message.channelId, message.senderId)) return null;
   if (!whitelist.has(message.senderId) && classifyProtectedName(message.senderName, protectedNamesOf(config)).kind !== "none") return null;
   return command;
 }
-// 士軒 11/27 14:43「要，我自己打也要能生圖」：機器人掛的就是士軒本人帳號（阿軒）；本人在 imageGen.chats 打的乾淨生圖指令也走生圖。
+// 維護者 11/27 14:43「要，我自己打也要能生圖」：機器人掛的就是維護者本人帳號（阿明）；本人在 imageGen.chats 打的乾淨生圖指令也走生圖。
 // 只認生圖指令；本人其餘訊息仍照舊（最前面的 me 過濾、反詐佇列都不變）。防回圈：機器人自己送出的（sentByBot／ownMessages／（AI代理）等標記／非純文字）一律不觸發；
 // 本人不當冒名（略過受保護名字檢查）、沒有被踢／引流狀態可言；不乾淨指令、每人冷卻、每群每日上限、拒絕字詞、同時上限照樣套用。開關 imageGen.allowSelf（預設開）。
 const selfImageSeen = new Set(); // 已處理過的本人指令訊息 id（LINE 服務同一則會重送多次）
@@ -7903,7 +7900,7 @@ async function imageGenRun(ws, message, command) {
   const refused = refusalReason(command.prompt, imageGen.extraBlockedWords) ?? refusalReason(textPrompt, imageGen.extraBlockedWords);
   if (refused) { record({ action: "image-gen-refused", ...base, category: refused }); await imageGenReply(ws, message, IMAGE_GEN_REPLY.refused(), "refused"); return; }
   const apiKey = process.env[imageGen.apiKeyEnv] ?? "";
-  // 12/10（士軒「生圖限制5分鐘一張」「依率先發出排隊」）：排隊模式（imageGen.minIntervalSeconds > 0，預設 300）。
+  // 12/10（維護者「生圖限制5分鐘一張」「依率先發出排隊」）：排隊模式（imageGen.minIntervalSeconds > 0，預設 300）。
   if (imageGen.minIntervalSeconds > 0) {
     if (!apiKey) { record({ action: "image-gen-no-key", ...base }); await imageGenReply(ws, message, IMAGE_GEN_REPLY.unavailable(), "no-key"); return; }
     if (config.dryRun) { record({ action: "image-gen-dry-run", ...base }); return; }
@@ -7916,7 +7913,7 @@ async function imageGenRun(ws, message, command) {
   await imageGenGenerate(ws, { message, command, base, textPrompt, coolAt, coolPrev });
 }
 
-// 12/10（士軒「生圖限制5分鐘一張」「依率先發出排隊」）：全部群共用一條生圖隊伍，先下指令的先做；兩張圖「開始做」的時間至少隔 imageGen.minIntervalSeconds。
+// 12/10（維護者「生圖限制5分鐘一張」「依率先發出排隊」）：全部群共用一條生圖隊伍，先下指令的先做；兩張圖「開始做」的時間至少隔 imageGen.minIntervalSeconds。
 // 沒生出圖的（抓不到參考圖、Agnes 失敗）不算一張，下一張不用等滿。每人同時最多 1 張在排或在做；隊伍滿 maxQueued 張回「排隊的太多」。
 // 輪到時才扣每群每日額度（imageGen.dailyLimitPerChat，0＝不限）。隊伍只在記憶體：守衛重啟就清空（影片才有重啟接續）。
 const imageGenQueue = [];
@@ -7982,7 +7979,7 @@ async function imageGenGenerate(ws, job) {
     return false;
   }
   if (job.queued) record({ action: "image-gen-dequeued", ...base, waitedSeconds: Math.round((Date.now() - (job.queuedAt ?? Date.now())) / 1000) });
-  // 12/2 圖生圖（士軒 16:24 原話「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」）：來源圖＝回覆的那張圖＋被 @ 的人的頭貼，合計最多 3 張；都沒有就是文生圖。
+  // 12/2 圖生圖（維護者 16:24 原話「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」）：來源圖＝回覆的那張圖＋被 @ 的人的頭貼，合計最多 3 張；都沒有就是文生圖。
   // 額度在抓來源圖「之前」就同步扣下（抓圖要等網路，否則同時進來的指令會一起過關）；抓不到來源圖時退回。
   imageGenLimiter.take(message.channelId); imageGenSaveState();
   let result, refPlan;
@@ -8094,7 +8091,7 @@ function processHistory(ws, frame, baseWatermark) {
   void drain(ws);
 }
 
-// ── 生影片（士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）──
+// ── 生影片（維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）──
 // 生圖的子功能：只在 imageGen 已啟用且列在 imageGen.chats 的群；config 沒寫 videoGen 也跟著生圖開（videoGen.enabled=false 可單獨關）。
 // 擋的規則、乾淨指令判斷、冒名者／被踢者／引流者照一般反詐流程、（AI代理）標記、只學習群窄放行都沿用生圖；冷卻、每群每日、全部群合計每日、同時上限各自計。
 // 產片在背景跑：交件 → 回「收到」→ 輪詢（pollIntervalSeconds，429／5xx 拉長間隔）→ 完成回影片連結；失敗／逾時／供應商拒絕回一句並退回額度。
@@ -8107,7 +8104,7 @@ const videoGenSaved = (() => { try { return JSON.parse(readFileSync(videoGenStat
 const videoGenLimiter = new VideoGenLimiter({ cooldownSeconds: videoGen.cooldownSeconds, dailyLimitPerChat: videoGen.dailyLimitPerChat, state: videoGenSaved.chat });
 const videoGenTotal = new VideoGenLimiter({ cooldownSeconds: 0, dailyLimitPerChat: videoGen.dailyLimitTotal, state: videoGenSaved.total });
 let videoGenInFlight = 0;
-// 12/2 22:06 交件排隊（士軒「請自動重試」）：同時只排一支；只在記憶體，守衛重啟就放棄（不持久化，次數與冷卻本來就只在成功時才算）。
+// 12/2 22:06 交件排隊（維護者「請自動重試」）：同時只排一支；只在記憶體，守衛重啟就放棄（不持久化，次數與冷卻本來就只在成功時才算）。
 // { chatId, messageId, since, noticed:Set(`${chatId} ${senderId}`) }：排隊期間別人下指令回「前一支還在排隊，等一下」（每人每支只回一次）。
 let videoGenQueue = null;
 const videoGenPending = new Map(); // videoId → { chatId, messageId, senderId, startedAt }
@@ -8122,7 +8119,7 @@ const videoGenBoot = (() => {
     .map((p) => ({ videoId: p.videoId, chatId: p.chatId, messageId: p.messageId, senderId: typeof p.senderId === "string" ? p.senderId : undefined, startedAt: p.startedAt }));
 })();
 for (const p of videoGenBoot) videoGenPending.set(p.videoId, { chatId: p.chatId, messageId: p.messageId, senderId: p.senderId, startedAt: p.startedAt });
-// 12/4 自動重做＋等候隊（士軒「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）：
+// 12/4 自動重做＋等候隊（維護者「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）：
 // videoGenJobs＝還沒做完的指令（正在做＋排隊中）；videoGenWaiting＝排隊中的（先來先做）。全部寫進 logDir/video-gen-jobs.json（600），
 // 守衛重啟後接著做，不用使用者再打一次。檔案裡有重做要用的描述文字與 @ 對象，做完（成功或放棄）就從檔案拿掉，清空就刪檔。
 const videoGenJobsFile = join(logDir, "video-gen-jobs.json");
@@ -8381,7 +8378,7 @@ async function videoGenRunJob(ws, job) {
         if (result.ok) { charged = false; videoGenSaveJobs(); await videoGenFinish(ws, message, result, base, releaseCool); return; }
         failure = result; stage = "poll";
       }
-      // 12/10（士軒「生影每五分鐘重試相同提示詞直到產出」）：retryUntilDone 不數次數（額度用完也再試），到 jobMaxMinutes 為止。
+      // 12/10（維護者「生影每五分鐘重試相同提示詞直到產出」）：retryUntilDone 不數次數（額度用完也再試），到 jobMaxMinutes 為止。
       const retry = (videoGen.retryUntilDone || job.attempts < videoGen.retryAttempts) && videoJobRetryable(failure, { quota: videoGen.retryUntilDone }) && Date.now() + videoGen.retryDelaySeconds * 1000 < deadline;
       if (!retry) {
         // 只做了一次：跟原本完全一樣的收尾與回覆。
@@ -8467,7 +8464,7 @@ function connect() {
   ws.send = (data, ...rest) => {
     let frame;
     try { frame = typeof data === "string" ? JSON.parse(data) : undefined; } catch {}
-    // 士軒 11/27 15:39：只學習群列在 imageGen.chats 時，只放行生圖自己的文字回覆與圖片（frame.imageGen===true 且 message:send）；其餘發送照擋。標記只供本機攔截器，送出前移除。
+    // 維護者 11/27 15:39：只學習群列在 imageGen.chats 時，只放行生圖自己的文字回覆與圖片（frame.imageGen===true 且 message:send）；其餘發送照擋。標記只供本機攔截器，送出前移除。
     const imageGenSend = frame?.imageGen === true && frame.type === "message:send" && imageGen.enabled && imageGen.chats.includes(frame.chatId);
     // 12/2 圖生圖：同一道窄門再多放行一種——生圖指令「回覆的那張圖」的 media:fetch（frame.imageGen===true、只在 imageGen.chats 的群）；只學習群平常不抓圖，其他抓圖照擋。
     const imageGenMedia = frame?.imageGen === true && frame.type === "media:fetch" && imageGen.enabled && imageGen.chats.includes(frame.chatId);
@@ -8547,7 +8544,7 @@ function connect() {
         const { message } = frame;
         noteLiveFrame(message);
         noteMemberProfile(message);
-        // 士軒 11/27 14:43：本人（阿軒）在白名單群打的生圖指令也生圖；其餘本人訊息完全照舊（下面照樣 return／照舊進流程）。
+        // 維護者 11/27 14:43：本人在白名單群打的生圖指令也生圖；其餘本人訊息完全照舊（下面照樣 return／照舊進流程）。
         { const ownVideo = selfVideoGenCommand(message); if (ownVideo) { record({ action: "video-gen-self-command", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId }); void videoGenRun(ws, message, ownVideo).catch((error) => recordError("video-gen", String(error?.message ?? error).slice(0, 80))); } }
         { const own = selfImageGenCommand(message); if (own) { record({ action: "image-gen-self-command", chatId: message.channelId, messageId: message.messageId, senderId: message.senderId }); void imageGenRun(ws, message, own).catch((error) => recordError("image-gen", String(error?.message ?? error).slice(0, 80))); } }
         if (message.senderId === me || message.contentType === "CHATEVENT" || message.unsent) return;
@@ -8557,7 +8554,7 @@ function connect() {
         markSeen(message.messageId);
         noteSender(message);
         if (learnOnly.has(message.channelId)) {
-          // 士軒 11/27 15:39「4 個只學習的群都開生圖」：列在 imageGen.chats 的只學習群，乾淨生圖指令 → 生圖；那則不再觸發 bot-camp 回覆（一則不回兩次），學習／scan-notify 照舊；沒列的只學習群完全不變。
+          // 維護者 11/27 15:39「4 個只學習的群都開生圖」：列在 imageGen.chats 的只學習群，乾淨生圖指令 → 生圖；那則不再觸發 bot-camp 回覆（一則不回兩次），學習／scan-notify 照舊；沒列的只學習群完全不變。
           const learnImageCommand = imageGenCommand(message);
           if (learnImageCommand) void imageGenRun(ws, message, learnImageCommand).catch((error) => recordError("image-gen", String(error?.message ?? error).slice(0, 80)));
           const learnVideoCommand = learnImageCommand ? null : videoGenCommand(message);
@@ -8568,7 +8565,7 @@ function connect() {
           if (scanNotify.has(message.channelId)) void scanNotifyMessage(ws, message).catch((error) => recordError("scan-notify", String(error?.message ?? error).slice(0, 80)));
           return;
         }
-        // 士軒 11/27 11:15「加進 LINE 機器人，群友可以打指令生圖」：白名單群的乾淨指令 → 生圖回覆，不進反詐佇列；其餘訊息照舊。
+        // 維護者 11/27 11:15「加進 LINE 機器人，群友可以打指令生圖」：白名單群的乾淨指令 → 生圖回覆，不進反詐佇列；其餘訊息照舊。
         { const command = imageGenCommand(message); if (command) { void imageGenRun(ws, message, command).catch((error) => recordError("image-gen", String(error?.message ?? error).slice(0, 80))); return; } }
         { const command = videoGenCommand(message); if (command) { void videoGenRun(ws, message, command).catch((error) => recordError("video-gen", String(error?.message ?? error).slice(0, 80))); return; } }
         queue.push(message);
@@ -8590,10 +8587,10 @@ function connect() {
         else if (frame.chatId) markSelfCanKick(frame.chatId, "member-removed");
         record({ ...entry, action: "removed", messageDeleted: frame.messageDeleted });
         noteCommunityKick(entry?.senderId, "removed"); // 12/14：同社群其他子群只靜默刪他的訊息
-        // 士軒 11/26 13:44：超高分踢人＝踢人 → 回報管理員 → 再刪連結；不另外貼刪除說明。
+        // 維護者 11/26 13:44：超高分踢人＝踢人 → 回報管理員 → 再刪連結；不另外貼刪除說明。
         // 12/14：靜默踢（沒有回報）也算這個人踢過了，之後他的訊息不再發任何通知（person-notice）。
         if (entry?.highRisk9Kick === true) { if (hr9.silentKick) markPersonKicked(entry); void hr9AfterKick(ws, entry).catch((error) => recordError("high-risk9", error?.message ?? error)); return; }
-        // 12/10 士軒「有9分詐騙直接踢出不再進行標註…刪除該用戶全部留言言論」：股票引流 9.9 分、冒名＋五類踢人也是 9 分以上詐騙——
+        // 12/10 維護者「有9分詐騙直接踢出不再進行標註…刪除該用戶全部留言言論」：股票引流 9.9 分、冒名＋五類踢人也是 9 分以上詐騙——
         // 不發「已移出」，刪光這個人在這個群的訊息（highRisk9.silentKick／purgeSender；關掉回原本的「已移出」通知＋同分鐘／24 小時清理）。
         if (entry && hr9.silentKick && (entry.nineKick === true || entry.stockLure9 === true || entry.fiveCatKick === true)) {
           const nineKind = entry.stockLure9 === true ? "stock-lure9" : entry.fiveCatKick === true ? "five-category" : "impersonation-invite";
@@ -8628,7 +8625,7 @@ function connect() {
         // 已先發過「移出」通知：補一則「無法移除」（不受冷卻限制），讓管理員知道要手動處理。
         // 失敗只發一則「無法移除，請管理員處理」（不受冷卻限制）。
         // 11/26 high-risk9：踢不掉就當沒權限，只通知管理員「AI 辨識為 9 分以上詐騙＋類別」，不刪。
-        // 士軒 11/26 21:00「若踢人失敗，仍要刪文」：經展開確認的明確詐騙踢不掉也刪這則。
+        // 維護者 11/26 21:00「若踢人失敗，仍要刪文」：經展開確認的明確詐騙踢不掉也刪這則。
         // 12/25 規則三：冒用管理員名字的踢不掉，他的訊息照樣全部刪；之後再貼假換群就再試一次。
         if (entry.impersonatorMove === true) { removedAt.delete(`${entry.chatId} ${entry.senderId}`); void purgeSenderMessages(ws, entry, "impersonator-kick-failed").catch((error) => recordError("sender-purge", error?.message ?? error)); }
         else if (entry.highRisk9Kick === true && entry.hr9Confirmed === true) void hr9ConfirmedDelete(ws, entry, "kick-failed").catch((error) => recordError("high-risk9", error?.message ?? error));
@@ -8636,7 +8633,7 @@ function connect() {
         // 12/14 第三則：踢不掉＝這次沒權限，9.9 分補發也 @ 管理員＋詐騙帳號（kickRefused，見 noPermissionNotice）。
         if (entry.highRisk9Kick === true) notifyAdmins(ws, { ...entry, highRisk9Kick: false, kickRefused: true }, "high-risk-99", { force: true });
         else notifyAdmins(ws, { ...entry, kickRefused: true }, entry.noticeKind ? `${entry.noticeKind}-failed` : "failed", { force: true });
-        // 士軒 11/14 11:45–11:50：刪文踢人踢失敗 → 不重試，對該則訊息靜默刪一次。
+        // 維護者 11/14 11:45–11:50：刪文踢人踢失敗 → 不重試，對該則訊息靜默刪一次。
         if (entry.lureKick === true) void lureKickFailedDelete(ws, entry).catch((error) => recordError("lure-kick", error?.message ?? error));
       }
     }

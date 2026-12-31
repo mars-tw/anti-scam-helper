@@ -1,4 +1,4 @@
-// 士軒 11/26 13:44／13:48／13:49：超高詐騙評分（冒充管理員 9.9、七類＋假旅行團／假超商、網址一律展開、分享社群限高活躍成員、無法辨識 @管理員人工審核）整合測試。
+// 維護者 11/26 13:44／13:48／13:49：超高詐騙評分（冒充管理員 9.9、七類＋假旅行團／假超商、網址一律展開、分享社群限高活躍成員、無法辨識 @管理員人工審核）整合測試。
 // 全假資料（假 ID、假網域 .example.test、假暱稱）、loopback 假 LINE／LLM、mock 展開，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -127,12 +127,12 @@ async function runGuard(opts = {}) {
 // cA＝踢人群（groupPolicies kickMode=kick）；cB＝只通知群（全域 notify，且本帳號沒刪除權限 noDeleteChats）；cM＝mention 關閉（也沒刪除權限）；
 // cW＝warnOnly；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cW', 'cL', 'cX', 'cM'];
-const HAO = { senderId: 'pHaoReal', senderName: 'Hao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeHaoPic1126' };
+const TAO = { senderId: 'pTaoReal', senderName: 'Tao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeTaoPic1126' };
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
   shortUrlLineOa: { kickChats: ['cA'] },
-  protectedNames: ['Hao'],
-  protectedIds: [{ name: 'Hao', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao'],
+  protectedIds: [{ name: 'Tao', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cM: { mention: false } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB', 'cM'] },
@@ -165,7 +165,7 @@ function assertKickOrder(r, id, category) {
   const note = idx(r, (f) => f.type === 'message:send' && f.chatId === 'cA' && String(f.text).includes(shown(category)) && /已將發訊者移出群組/.test(f.text) && (/這是詐騙/.test(f.text) || /AI 辨識為 9\.9 分詐騙/.test(f.text)));
   assert.ok(note > kick, `回報要在踢人之後\n${JSON.stringify(r.sends)}`);
   assert.ok(String(r.frames[note].text).includes('已將發訊者移出群組'));
-  // 12/2 士軒 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
+  // 12/2 維護者 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
   assert.ok(!String(r.frames[note].text).includes('@管理大大'), r.frames[note].text);
   assert.equal((r.frames[note].mentions ?? []).length, 0, JSON.stringify(r.frames[note]));
   assert.ok(String(r.frames[note].text).endsWith('（AI代理）'));
@@ -179,20 +179,20 @@ function assertKickOrder(r, id, category) {
 const noKickNoDelete = (r) => { assert.equal(r.removes.length, 0, JSON.stringify(r.removes)); assert.equal(r.deletes.length, 0, JSON.stringify(r.deletes)); };
 const no99 = (r) => assert.equal(r.sends.filter((f) => /9\.9|人工審核/.test(f.text)).length, 0, JSON.stringify(r.sends));
 
-// ── 1. 冒充管理員（Hao）──
-test('冒充 Hao：零寬字元同名（無連結）→ 9.9 分、踢→回報→刪', async () => {
-  const r = await go([msg('h1', { senderId: 'pFakeHao1', senderName: 'Ha\u200bo', text: '大家好，今天有新消息' })], { done: (s) => s.deletes.some((f) => f.messageId === 'h1') });
+// ── 1. 冒充管理員（Tao）──
+test('冒充 Tao：零寬字元同名（無連結）→ 9.9 分、踢→回報→刪', async () => {
+  const r = await go([msg('h1', { senderId: 'pFakeTao1', senderName: 'Ta\u200bo', text: '大家好，今天有新消息' })], { done: (s) => s.deletes.some((f) => f.messageId === 'h1') });
   assertKickOrder(r, 'h1', '冒充管理員');
   assert.ok(hasLog(r, 'high-risk9-impersonation', 'h1'));
 });
-test('冒充 Hao：全形字同名 → 9.9 分踢人', async () => {
-  const r = await go([msg('h2', { senderId: 'pFakeHao2', senderName: 'Ｈａｏ', text: '早安' })], { done: (s) => s.deletes.some((f) => f.messageId === 'h2') });
+test('冒充 Tao：全形字同名 → 9.9 分踢人', async () => {
+  const r = await go([msg('h2', { senderId: 'pFakeTao2', senderName: 'Ｔａｏ', text: '早安' })], { done: (s) => s.deletes.some((f) => f.messageId === 'h2') });
   assertKickOrder(r, 'h2', '冒充管理員');
 });
-test('冒充 Hao：同頭像同名＋發連結 → 9.9 分踢人', async () => {
+test('冒充 Tao：同頭像同名＋發連結 → 9.9 分踢人', async () => {
   const r = await go([
-    msg('h3a', { ...HAO, text: '歡迎大家' }),
-    msg('h3', { senderId: 'pFakeHao3', senderName: 'Hao', senderPictureId: HAO.senderPictureId, text: '資料在這 https://news.example.test/n' }),
+    msg('h3a', { ...TAO, text: '歡迎大家' }),
+    msg('h3', { senderId: 'pFakeTao3', senderName: 'Tao', senderPictureId: TAO.senderPictureId, text: '資料在這 https://news.example.test/n' }),
   ], { done: (s) => s.deletes.some((f) => f.messageId === 'h3') });
   assertKickOrder(r, 'h3', '冒充管理員');
 });
@@ -200,18 +200,18 @@ test('冒充：一般暱稱在文字自稱管理員公告＋群邀 → 9.9 分�
   const r = await go([msg('h4', { senderId: 'pFakeAdm4', senderName: '小明', text: '我是本群管理員，公告：請大家點這裡加入 https://line.me/ti/g2/FkClaim1126' })], { done: (s) => s.deletes.some((f) => f.messageId === 'h4') });
   assertKickOrder(r, 'h4', '冒充管理員');
 });
-test('真 Hao 本人（ID 相同）貼連結、群邀 → 完全不處理', async () => {
-  const r = await go([msg('h5', { ...HAO, text: '新群在這 大家請加入 https://line.me/ti/g2/FkHaoReal1126' })]);
+test('真 Tao 本人（ID 相同）貼連結、群邀 → 完全不處理', async () => {
+  const r = await go([msg('h5', { ...TAO, text: '新群在這 大家請加入 https://line.me/ti/g2/FkTaoReal1126' })]);
   noKickNoDelete(r); no99(r);
   assert.ok(!hasLog(r, 'high-risk9-impersonation', 'h5'));
 });
-test('真 Hao 換新 ID 但暱稱一字不差、沒有連結 → 不踢（只記錄暫緩）', async () => {
-  const r = await go([msg('h6', { senderId: 'pHaoNewId', senderName: 'Hao', text: '大家早安' })]);
+test('真 Tao 換新 ID 但暱稱一字不差、沒有連結 → 不踢（只記錄暫緩）', async () => {
+  const r = await go([msg('h6', { senderId: 'pTaoNewId', senderName: 'Tao', text: '大家早安' })]);
   noKickNoDelete(r); no99(r);
   assert.ok(hasLog(r, 'high-risk9-impersonation-hold', 'h6'));
 });
-test('冒充 Hao 在只通知群（無刪除權限）→ 不刪不踢，只發 9.9 分＋冒充管理員＋@管理員', async () => {
-  const r = await go([msg('h7', { channelId: 'cB', senderId: 'pFakeHao7', senderName: 'Ha\u200bo', text: '大家好' })], { done: (s) => sendsWith(s, 'cB', '9.9').length > 0 });
+test('冒充 Tao 在只通知群（無刪除權限）→ 不刪不踢，只發 9.9 分＋冒充管理員＋@管理員', async () => {
+  const r = await go([msg('h7', { channelId: 'cB', senderId: 'pFakeTao7', senderName: 'Ta\u200bo', text: '大家好' })], { done: (s) => sendsWith(s, 'cB', '9.9').length > 0 });
   noKickNoDelete(r);
   const s = sendsWith(r, 'cB', '9.9');
   assert.equal(s.length, 1, JSON.stringify(r.sends));
@@ -263,7 +263,7 @@ test('excludeChats／learnOnly 群：超高分照舊靜默', async () => {
   ]);
   assert.equal(r.frames.filter((f) => ['cX', 'cL'].includes(f.chatId) && ['member:remove', 'message:delete', 'message:send'].includes(f.type)).length, 0);
 });
-test('warnOnly（上井）：超高分只通知、不刪不踢', async () => {
+test('warnOnly（範例）：超高分只通知、不刪不踢', async () => {
   const r = await go([msg('n5', { channelId: 'cW', senderId: 'pScamN5', senderName: '路人N5', text: '本群搬家，大家移到這裡 https://url.kr/HrMv1' })], { done: (s) => s.sends.some((f) => f.chatId === 'cW') });
   assert.equal(r.frames.filter((f) => f.chatId === 'cW' && ['member:remove', 'message:delete'].includes(f.type)).length, 0);
   assert.equal(r.sends.filter((f) => f.chatId === 'cW' && /這是詐騙/.test(f.text)).length, 1);
@@ -337,7 +337,7 @@ test('highRisk9.unrecognizedReview.enabled=false：Cloudflare 挑戰頁回到舊
   assert.ok(r.deletes.some((f) => f.messageId === 'u5'));
   assert.equal(sendsWith(r, 'cA', '人工審核').length, 0);
 });
-// Grok Bot 11/26 裁定（士軒 13:49「一律」）：任何連結展開失敗都算無法辨識 → 不刪不踢，handle() 結尾發一次人工審核 @管理員。
+// 審查者 11/26 裁定（維護者 13:49「一律」）：任何連結展開失敗都算無法辨識 → 不刪不踢，handle() 結尾發一次人工審核 @管理員。
 test('一般網址展開失敗（連不上）→ 踢人群、只通知群都 @管理員人工審核一次，不刪不踢', async () => {
   const r = await go([
     msg('x1', { senderId: 'pX1', senderName: '路人X1', text: '看看這個 https://down.example.test/a' }),
@@ -407,9 +407,9 @@ for (const [id, text] of NORMAL) {
   });
 }
 
-// ── 6. 士軒 11/26 13:52 截圖「100%詐騙」原文（網域在線上 scamDomains；另一版換成陌生亂碼網域、展開失敗）──
+// ── 6. 維護者 11/26 13:52 截圖「100%詐騙」原文（網域在線上 scamDomains；另一版換成陌生亂碼網域、展開失敗）──
 const T1352 = (domain) => `🚨【明早開盤前點火！雙熱門題材隱藏黑馬】🚨 主力底部吸籌完畢，明天正式啟動主升段！結合當前最強「低軌衛星 ＋ 3D 先進封裝」雙重爆發題材，錯過這波再等一年！🔥 💰 資金門檻：僅需 30,000 新台幣 🎯 波段潛力：目標直衝 130 萬（逾 40 倍驚人爆發力！）📈 股價區間：現價 35 元附近 ➔ 終極目標 681 元！買在起漲最底部，明早開盤前老師親自公布內部代碼，晚一步跳空鎖死就追不到！🎁 限時免費領取（完全免費）想跟上這波翻倍行情的股友，立刻點擊連結或加賴私訊【168】邀你進群參考👇 📲 加賴 ID：@281rwrcv 🔗 點擊直連：${domain}/UHDdgW`;
-const NICK1352 = '用詐騙集團的陽壽換主力拉尾盤';
+const NICK1352 = '用詐騙集團的年終換大家吃宵夜';
 for (const [label, domain, extra] of [['已知詐騙網域', 'hjgjhhf.com', { scamDomains: ['hjgjhhf.com'] }], ['陌生亂碼網域、展開失敗', 'qzkxvbnw.example.test', {}]]) {
   test(`13:52 原文（${label}）踢人群 → ≥9 踢→回報→刪，不落到人工審核`, async () => {
     const r = await go([msg('k1', { senderId: 'pK1352', senderName: NICK1352, text: T1352(domain) })], { config: extra, done: (st) => st.deletes.some((f) => f.messageId === 'k1') });
@@ -432,8 +432,8 @@ test('11/26 01:25 形狀：股票暱稱（加@ID＋免費領＋漲＋股）＋�
   const r = await go([msg('k3', { senderId: 'pK0125', senderName: '加@fk963xyz免費領取漲20%股', text: '大家好 這裡有最新消息 https://hjgjhhf.com/a1' })], { config: { scamDomains: ['hjgjhhf.com'] }, done: (st) => st.deletes.some((f) => f.messageId === 'k3') });
   assertKickOrder(r, 'k3', '股票推薦群');
 });
-test('冒充 Hao＋展開失敗短網址（只通知群）→ 照 9.9 分冒充管理員，不改成人工審核', async () => {
-  const r = await go([msg('h8', { channelId: 'cB', senderId: 'pFakeHao8', senderName: 'Ha\u200bo', text: '資料看這 https://url.kr/HrFail' })], { done: (s) => sendsWith(s, 'cB', '9.9').length > 0 });
+test('冒充 Tao＋展開失敗短網址（只通知群）→ 照 9.9 分冒充管理員，不改成人工審核', async () => {
+  const r = await go([msg('h8', { channelId: 'cB', senderId: 'pFakeTao8', senderName: 'Ta\u200bo', text: '資料看這 https://url.kr/HrFail' })], { done: (s) => sendsWith(s, 'cB', '9.9').length > 0 });
   noKickNoDelete(r);
   const s = sendsWith(r, 'cB', '9.9');
   assert.equal(s.length, 1); assert.ok(s[0].text.includes('冒充管理員'));

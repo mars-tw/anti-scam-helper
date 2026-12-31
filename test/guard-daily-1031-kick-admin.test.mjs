@@ -10,11 +10,11 @@ import {
   kickModeFor,
 } from "../guard/policy.mjs";
 
-/** 三種群：踢人／非踢人／Hao0321 只警告（與既有日測一致） */
+/** 三種群：踢人／非踢人／Tao0456 只警告（與既有日測一致） */
 const THREE = [
   { kickMode: "notify", label: "踢人群" },
   { kickMode: "off", label: "非踢人群" },
-  { kickMode: "notify", label: "Hao0321 只警告群", warnOnly: true },
+  { kickMode: "notify", label: "Tao0456 只警告群", warnOnly: true },
 ];
 
 test("10/31 m9bcae：一般連結 score1＋names 網址 → 三種群都 notice，不是 delete／kick", () => {

@@ -1,4 +1,4 @@
-// 士軒 12/5「Muse也有邀請碼 可以加入排除名單」：官方邀請碼分享不列入詐騙判斷。
+// 維護者 12/5「Muse也有邀請碼 可以加入排除名單」：官方邀請碼分享不列入詐騙判斷。
 //
 // Muse（Meta 的 AI 助理，官方站 muse.ai）App 內建「分享邀請碼」，貼出來長這樣：
 //   「快來試試專屬個人 AI 助理 Muse！只要在加入後的 48 小時內至「設定」中兌換我的邀請碼，
@@ -14,11 +14,12 @@
 // 只會讓守衛少判；冒名管理員、9 分以上類別、股票引流等路徑都排在它前面，不受影響。
 // 純函式，沒有相依；測試見 test/guard-list-number-score-20261205.test.mjs。
 
-export const OFFICIAL_INVITE_PRODUCTS = Object.freeze([
-  Object.freeze({ id: "muse", name: /(?<![a-z0-9])muse(?![a-z0-9])/i, hosts: Object.freeze(["muse.ai"]) }),
-]);
+import { allow } from "./allowlists.mjs";
 
-// 12/10（士軒：「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注」「Muse的邀請碼都加入白名單」）：
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const OFFICIAL_INVITE_PRODUCTS = Object.freeze(allow("officialInvites").filter((x) => x?.name && Array.isArray(x.hosts)).map((x) => Object.freeze({ id: x.id ?? x.name, name: new RegExp(`(?<![a-z0-9])${String(x.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9])`, "i"), hosts: Object.freeze(x.hosts) })));
+
+// 12/10（維護者：「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注」「Muse的邀請碼都加入白名單」）：
 // 自己改寫的版本常只寫「代碼」「兌換我的碼」「邀請名額」「邀請連結」「雙方各拿代幣」，都算在講邀請（產品名、只有官方網址、沒有引流字眼這三條照舊）。
 const INVITE_WORD = /邀請|推薦|兌換|代碼|我的碼|代幣|invite|referral/i;
 // 連結：有 http(s)、或「網域＋路徑」。單獨寫出官方網域名（「輸入 muse.ai」）不算連結，其他網域一律算。

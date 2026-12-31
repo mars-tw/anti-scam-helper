@@ -1,4 +1,4 @@
-// 群內「生影片」指令（士軒 12/2 18:15 原話：「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）。做法沿用生圖（image-gen.mjs），純函式＋小狀態；測試見 test/guard-video-gen-20261202.test.mjs。
+// 群內「生影片」指令（維護者 12/2 18:15 原話：「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）。做法沿用生圖（image-gen.mjs），純函式＋小狀態；測試見 test/guard-video-gen-20261202.test.mjs。
 // 指令前綴：預設「/影片」「生影片」「/生影片」「生影」「/生影」「製影」「/製影」「製影片」「/製影片」「產影」「/產影」「產影片」「/產影片」（全形斜線也算）。比對由長到短，避免「生影片」被「生影」吃掉。開頭 @ 守衛再接下指令也算；句中提到不算。
 // - Agnes 影片 API（官方文件 agnes-video-2.5-flash，2026-12-02 查）：POST https://apihub.agnes-ai.com/v1/videos 交件（回 video_id）→ GET https://apihub.agnes-ai.com/agnesapi?video_id=…&model_name=… 輪詢，
 //   status＝queued／in_progress／completed／failed；completed 時頂層 url 是 mp4。模式 text（文生影片）、reference（images 最多 5 張參考圖，Flash 限制）。Flash 只支援 size "720P"、seconds "4"–"12"。
@@ -31,20 +31,20 @@ export const VIDEO_GEN_DEFAULTS = Object.freeze({
   maxVideoBytes: 20 * 1024 * 1024,
   downloadTimeoutSeconds: 60,
   uploadTimeoutSeconds: 60,
-  // 12/2 20:37（士軒 20:35「怎麼製作影片都失敗」，20:33 create HTTP 503）：交件遇 429／5xx 等 15–30 秒（亂數）自動重試 1 次。
+  // 12/2 20:37（維護者 20:35「怎麼製作影片都失敗」，20:33 create HTTP 503）：交件遇 429／5xx 等 15–30 秒（亂數）自動重試 1 次。
   createRetrySecondsMin: 15,
   createRetrySecondsMax: 30,
-  // 12/2 22:06（士軒「請自動重試」；整天交件都回 503「video queue is full, please retry later」）：
+  // 12/2 22:06（維護者「請自動重試」；整天交件都回 503「video queue is full, please retry later」）：
   // 快速重試（上面 15–30 秒）後仍是 429／5xx 暫時性錯誤（不是額度）→ 回「影片排隊中」一次，之後每 2 分鐘再交件一次，最多 30 分鐘（從第一次失敗算）。0＝關閉排隊。
-  // 12/10（士軒「生影每五分鐘重試相同提示詞直到產出」）：排隊重試的間隔也改 5 分鐘（原本 2 分鐘）。
+  // 12/10（維護者「生影每五分鐘重試相同提示詞直到產出」）：排隊重試的間隔也改 5 分鐘（原本 2 分鐘）。
   queueRetryIntervalSeconds: 300,
   queueMaxMinutes: 30,
-  // 12/4（士軒「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）：
+  // 12/4（維護者「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）：
   // 一支影片（＝一個指令）最多做 retryAttempts 次（交件含上面的快速重試＋排隊重試、輪詢都算在一次裡）；暫時性失敗（排隊太擠、5xx、網路、
   // 供應商回 failed、做太久、做好卻沒網址）隔 retryDelaySeconds 自動重做，從收到指令起最多 jobMaxMinutes。額度、明確拒絕（4xx）、
   // 內容審核、非 Agnes 網址不重做。retryAttempts=1＝回到只做一次。
   retryAttempts: 3,
-  // 12/10（士軒「生影每五分鐘重試相同提示詞直到產出，依率先發出排隊」）：retryUntilDone（預設開）＝不數次數，每 retryDelaySeconds（5 分鐘）
+  // 12/10（維護者「生影每五分鐘重試相同提示詞直到產出，依率先發出排隊」）：retryUntilDone（預設開）＝不數次數，每 retryDelaySeconds（5 分鐘）
   // 用同一個描述重做，直到做出來或從收到指令起滿 jobMaxMinutes（24 小時，只是防呆）；Agnes 說額度用完也照樣每 5 分鐘再試（額度回來就做得出來）。
   // 內容審核、明確拒絕（4xx）、沒金鑰、非 Agnes 網址照舊不重做（同一個描述再送也不會過）。等候隊照舊先來先做。retryUntilDone:false 回到 retryAttempts 次。
   retryUntilDone: true,
@@ -310,7 +310,7 @@ export function isQueueRetryable(result) {
 }
 
 /**
- * 交件＋自動重試（一套流程，取代 createVideoTaskWithRetry 在守衛裡的用法；12/2 22:06 士軒「請自動重試」）：
+ * 交件＋自動重試（一套流程，取代 createVideoTaskWithRetry 在守衛裡的用法；12/2 22:06 維護者「請自動重試」）：
  *   第 1 次交件 → 遇 429／5xx（含額度訊息）等 createRetrySecondsMin～Max 秒（亂數）快速重試 1 次（＝12/2 20:37 原行為）
  *   → 還是排隊滿／暫時性錯誤（isQueueRetryable，不是額度）且 canQueue() → 呼叫 onQueued（守衛回「影片排隊中」一次）
  *   → 每 queueRetryIntervalSeconds（120 秒）再交件一次，直到距第一次失敗 queueMaxMinutes（30 分鐘）；下一次會超過期限就放棄（code QUEUE_GAVE_UP）。

@@ -1,4 +1,4 @@
-// 12/2 20:37 生影片失敗處理（士軒 20:35「怎麼製作影片都失敗」；20:33 video-gen-failed stage=create HTTP 503）：純函式測試，全用假 fetch，不連 Agnes。
+// 12/2 20:37 生影片失敗處理（維護者 20:35「怎麼製作影片都失敗」；20:33 video-gen-failed stage=create HTTP 503）：純函式測試，全用假 fetch，不連 Agnes。
 // 1. 失敗不套冷卻、不扣次數（VideoGenLimiter.release）；2. 交件 429／5xx 等 15–30 秒重試 1 次；3. 錯誤碼與訊息清理後寫記錄、額度用完另回一句。
 import assert from 'node:assert/strict';
 import test from 'node:test';

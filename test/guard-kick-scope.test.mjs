@@ -95,7 +95,7 @@ test("23:02 一般投資／新聞分享 → 不評分；夾導流（拉群、保
   assert.equal(plainInfoShare("台股新聞", { ruleNames: ["假投資平台"] }), false);
 });
 test("23:07 入金：教入金、談入金不評分（投資帶單那條因入金字眼命中也不算）", () => {
-  assert.equal(plainInfoShare("教大家怎麼在派網入金，先綁銀行帳戶", { ruleNames: ["投資帶單"] }), true);
+  assert.equal(plainInfoShare("教大家怎麼在Pionex入金，先綁銀行帳戶", { ruleNames: ["投資帶單"] }), true);
   assert.equal(plainInfoShare("入金保證獲利翻倍，跟單老師", { ruleNames: ["投資帶單"] }), false);
 });
 test("23:07 加好友（個人）→ 只備註；群組邀請不是加好友；夾群組邀請照群組處理", () => {

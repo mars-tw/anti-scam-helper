@@ -1,7 +1,7 @@
 // 端對端：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（永遠回 SCAM，最壞情況），
 // 檢查受保護成員、冒名、kickMode=notify 不會送出踢人請求。
 import assert from "node:assert/strict";
-import { HAO_FIXTURE, haoPolicies } from "./hao-fixture.mjs";
+import { TAO_FIXTURE, taoPolicies } from "./tao-fixture.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -12,7 +12,7 @@ import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
 import { KnowledgeCache } from "../guard/knowledge.mjs";
 import { makePdf } from "./fake-pdf.mjs";
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -92,7 +92,7 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 2500, until,
   return result();
 }
 
-// 11/5 14:43 士軒新評分標準：群內發言總閘。下面標 runGuardLegacy 的舊測試關掉總閘，驗證閘門後面的舊路徑仍正常。
+// 11/5 14:43 維護者新評分標準：群內發言總閘。下面標 runGuardLegacy 的舊測試關掉總閘，驗證閘門後面的舊路徑仍正常。
 const runGuardLegacy = (c, ...a) => runGuard({ outboundGate: { enabled: false }, ...c }, ...a);
 
 test("對照：換群文字＋LINE 群組邀請＋兩模型 SCAM → 會送踢人（確認測試抓得到）", async () => {
@@ -215,8 +215,8 @@ const INVITE = "新群在這 https://line.me/ti/g2/ExtGroup999";
 test("小助手：保護名單 note 標機器人 → 不回（含承諾過濾路徑）", async () => {
   const r = await runGuard({
     ...CHAT,
-    protectedIds: [{ note: "假群內機器人 AI寶", ids: ["pAiBao"] }],
-  }, [{ messageId: "q1", channelId: "cA", senderId: "pAiBao", senderName: "AI寶", text: "小助手 為保護隱私我先不說細節" }], {
+    protectedIds: [{ note: "假群內機器人 AI貝", ids: ["pAiBei"] }],
+  }, [{ messageId: "q1", channelId: "cA", senderId: "pAiBei", senderName: "AI貝", text: "小助手 為保護隱私我先不說細節" }], {
     chatAnswer: "我再幫你改規則，這要等本人回覆",
   });
   assert.equal(r.sends.length, 0, JSON.stringify(r.sends));
@@ -422,8 +422,8 @@ test("假冒管理員：暱稱「管理員小美」只閒聊 → 只記錄，不
   assert.equal(r.sends.length + r.removes.length + r.deletes.length, 0);
 });
 
-test("假冒管理員＋換群內容（無連結）→ 每則都通知（士軒 11/10「每次對方發出就標」），不刪不踢", async () => {
-  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+test("假冒管理員＋換群內容（無連結）→ 每則都通知（維護者 11/10「每次對方發出就標」），不刪不踢", async () => {
+  // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
   const r = await runGuardLegacy({ ...FAKE, notifyOnce: { enabled: false } }, [
     { messageId: "m1", channelId: "cA", senderId: "pFake", senderName: "小幫手-小美", text: "本群即將關閉，請大家搬到新群" },
     { messageId: "m2", channelId: "cA", senderId: "pFake", senderName: "小幫手-小美", text: "請大家私我拿新群資訊" },
@@ -780,7 +780,7 @@ test("11/12：非踢人群的別群直連刪文標注；冒充負責人要匯款
   for (const chatId of ["cA", "cB"]) assert.ok(r.sends.some((f) => f.chatId === chatId), `${chatId} 應標注`);
 });
 
-// 士軒 11/27 07:25（Grok Bot 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：其他群仍不踢，但這則改成刪（原本 0 則刪）。
+// 維護者 11/27 07:25（審查者 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：其他群仍不踢，但這則改成刪（原本 0 則刪）。
 test("仿冒群主／管理員直接刪踢只限踢人群：其他群貼 👑 仿冒暱稱 → 不踢（11/27 起只刪這則）", async () => {
   const history = [{ messageId: "h1", channelId: "cB", senderId: "pAdm", senderName: "阿明老師", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "大家好", createdAt: Date.now() - 60_000 }];
   const r = await runGuard({ kickMode: "notify", groupPolicies: { cC: { kickMode: "kick" } } }, [
@@ -809,7 +809,7 @@ test("23:02 一般投資新聞分享 → 不評分、不通知", async () => {
   assert.equal(r.sends.length + r.deletes.length + r.removes.length, 0);
 });
 test("23:07 教入金 → 不評分、不刪、不踢", async () => {
-  const r = await runGuard({}, [{ messageId: "m1", channelId: "cA", senderId: "pX", senderName: "股友", text: "教大家怎麼在派網入金，先綁銀行帳戶再儲值" }]);
+  const r = await runGuard({}, [{ messageId: "m1", channelId: "cA", senderId: "pX", senderName: "股友", text: "教大家怎麼在Pionex入金，先綁銀行帳戶再儲值" }]);
   assert.equal(r.sends.length + r.deletes.length + r.removes.length, 0);
 });
 test("23:07 加好友 → 只發一次溫和備註（無評分、無 @），同人同群冷卻", async () => {
@@ -888,7 +888,7 @@ test("allChats：檔案路徑照同一套 → 一般群踢；排除群、只學�
   }
 });
 const IMP_HISTORY = [{ messageId: "h1", channelId: "cA", senderId: "pAdmin", senderName: "阿明", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "大家好", createdAt: now - 60_000 }];
-// 士軒 11/27 07:25（Grok Bot 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：仍不踢、照回評分，但這則改成刪（原本不刪）。
+// 維護者 11/27 07:25（審查者 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：仍不踢、照回評分，但這則改成刪（原本不刪）。
 test("23:47 冒名＋一般連結 → 回評分、不踢（allChats 開著也一樣；11/27 起刪這則）", async () => {
   const r = await runGuardLegacy(ALL, [{ messageId: "m1", channelId: "cA", senderId: "pImp", senderName: "阿明", text: "大家看這篇 https://scam-site.xyz/a" }], { history: IMP_HISTORY, waitMs: 3500 });
   assert.equal(r.removes.length, 0);
@@ -927,7 +927,7 @@ test("11/26 預設（onExpandFail=all）：同一則一般連結展開失敗 →
   assert.ok(String(r.sends[0].text).includes("AI 無法辨識") && String(r.sends[0].text).includes("人工審核"), r.sends[0].text);
 });
 
-// 士軒 11/5 19:57–19:59：帶單老師 LINE@ 過 strong-gate → 踢人群刪文＋踢；excludeChats／warnOnly 不踢；交易所官方／商家促銷／管理員不誤中。
+// 維護者 11/5 19:57–19:59：帶單老師 LINE@ 過 strong-gate → 踢人群刪文＋踢；excludeChats／warnOnly 不踢；交易所官方／商家促銷／管理員不誤中。
 const BANDAN_TXT = "帶單老師 加 https://line.me/R/ti/p/@crypto_daidan 保證獲利 跟單名額有限";
 const BANDAN_CFG = { kickMode: "kick", bandanLineOa: { probePage: false } };
 test("11/5 帶單 LINE@：踢人群 → 送踢人（含刪文），成功後才報已移出", async () => {
@@ -939,12 +939,12 @@ test("11/5 帶單 LINE@：踢人群 → 送踢人（含刪文），成功後才�
   const doneIdx = r.frames.findIndex((f) => f.type === "message:send" && /移出/.test(f.text ?? ""));
   assert.ok(doneIdx > r.frames.indexOf(r.removes[0]), "移出成功才報");
 });
-test("11/5 帶單 LINE@：kickScope.excludeChats（熊群／學習群）→ 不踢不刪", async () => {
+test("11/5 帶單 LINE@：kickScope.excludeChats（D 群／學習群）→ 不踢不刪", async () => {
   const r = await runGuard({ ...BANDAN_CFG, kickScope: { excludeChats: ["cA"] } }, [{ messageId: "m1", channelId: "cA", senderId: "pBandan", senderName: "老師", text: BANDAN_TXT }], { waitMs: 3500 });
   assert.equal(r.removes.length, 0);
   assert.equal(r.deletes.length, 0);
 });
-test("11/5 帶單 LINE@：groupPolicies.warnOnly（上井生魚片）→ 只警告，不踢不刪", async () => {
+test("11/5 帶單 LINE@：groupPolicies.warnOnly（範例美食館）→ 只警告，不踢不刪", async () => {
   const r = await runGuard({ ...BANDAN_CFG, groupPolicies: { cA: { warnOnly: true } } }, [{ messageId: "m1", channelId: "cA", senderId: "pBandan", senderName: "老師", text: BANDAN_TXT }], { waitMs: 3500 });
   assert.equal(r.removes.length, 0);
   assert.equal(r.deletes.length, 0);
@@ -1002,7 +1002,7 @@ test("11/5 踢後清理：同人先前被標過的帶單訊息一併刪；交易
   assert.equal(deleted.includes("o1"), false);
 });
 
-// 士軒 11/5 21:13：看圖確定 SCAM＋引流字眼 → 刪踢；兩條件缺一不踢。
+// 維護者 11/5 21:13：看圖確定 SCAM＋引流字眼 → 刪踢；兩條件缺一不踢。
 const PLAIN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAd0lEQVR4AeXBAQEAAAiAIPP/5+qHMPsIkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJkziJk7gDVToEfLfAjjsAAAAASUVORK5CYII=";
 const VCFG = { kickMode: "kick", qr: { enabled: true }, vision: { enabled: true, action: "report" }, bandanLineOa: { probePage: false } };
 const visionRun = (answer, extra = {}, msg = {}) => runGuard({ ...VCFG, ...extra }, [{ messageId: "v1", channelId: "cA", senderId: "pBad", senderName: "陌生人", contentType: "IMAGE", ...msg }], { media: PLAIN_PNG, visionAnswer: answer, waitMs: 3500 });
@@ -1029,8 +1029,8 @@ test("11/5 看圖引流對抗：交易所官方公告、活動宣傳、商家促
   ]) assert.equal((await visionRun(a)).removes.length, 0, a);
 });
 
-// ── 11/06：共用關卡。旗標、Hao kickNote、受保護名稱換新 ID、forced／allChats。──
-const HAO_CLAUDE = HAO_FIXTURE[0].chatId; // 真實 ID 只在主機 config（groupPolicies.autoKick=false）
+// ── 11/06：共用關卡。旗標、Tao kickNote、受保護名稱換新 ID、forced／allChats。──
+const TAO_CLAUDE = TAO_FIXTURE[0].chatId; // 真實 ID 只在主機 config（groupPolicies.autoKick=false）
 test("11/06 旗標不存在：kick 模式換群連結仍踢", async () => {
   const r = await runGuard({ kickMode: "kick" }, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: KS_MOVE }]);
   assert.equal(r.removes.length, 1);
@@ -1066,20 +1066,20 @@ test("11/06 按群旗標：清單內的群不踢，清單外仍踢", async () =>
   });
   assert.equal(open.removes.length, 1);
 });
-test("11/06 Hao 三群 kickNote：kick 模式＋allChats 也不自動踢", async () => {
+test("11/06 Tao 三群 kickNote：kick 模式＋allChats 也不自動踢", async () => {
   const r = await runGuard({
-    kickMode: "kick", kickScope: { allChats: true }, groupPolicies: haoPolicies(),
-    notify: { enabled: true, chats: [HAO_CLAUDE], cooldownSeconds: 0, beforeActionMs: 10 },
-  }, [{ messageId: "m1", channelId: HAO_CLAUDE, senderId: "pBad", senderName: "陌生人", text: KS_MOVE }], {
-    channels: [{ channelId: HAO_CLAUDE, name: "Claude Code", kind: "square" }],
+    kickMode: "kick", kickScope: { allChats: true }, groupPolicies: taoPolicies(),
+    notify: { enabled: true, chats: [TAO_CLAUDE], cooldownSeconds: 0, beforeActionMs: 10 },
+  }, [{ messageId: "m1", channelId: TAO_CLAUDE, senderId: "pBad", senderName: "陌生人", text: KS_MOVE }], {
+    channels: [{ channelId: TAO_CLAUDE, name: "Claude Code", kind: "square" }],
   });
   assert.equal(r.removes.length, 0);
 });
 test("11/19 07:32 偽造名（名稱塞入 \\uFFFC 不可見字元）＋換群邀請：只刪不踢", async () => {
   const r = await runGuard({
     kickMode: "kick", kickScope: { allChats: true },
-    protectedIds: [{ note: "星語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
-  }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "\uFFFC星語", text: KS_MOVE }]);
+    protectedIds: [{ note: "月語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
+  }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "\uFFFC月語", text: KS_MOVE }]);
   assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
   assert.ok(r.deletes.length >= 1, JSON.stringify(r.deletes));
 });
@@ -1087,8 +1087,8 @@ test("11/19 07:32 偽造名（名稱塞入 \\uFFFC 不可見字元）＋換群�
 test("11/06 白名單換新 ID：名稱完全相同（07:35）刪文、不踢，也不寫入新 ID", async () => {
   const r = await runGuard({
     kickMode: "kick", kickScope: { allChats: true },
-    protectedIds: [{ note: "星語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
-  }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "星語", text: KS_MOVE }]);
+    protectedIds: [{ note: "月語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
+  }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "月語", text: KS_MOVE }]);
   assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
   assert.ok(r.deletes.length >= 1, JSON.stringify(r.deletes));
 });

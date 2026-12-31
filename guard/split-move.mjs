@@ -1,6 +1,6 @@
-// 拆開貼的假換群、冒用管理員名字的同一波（士軒 2026-12-24「修 然後重啟」「冒用的規則需要有假換群才踢，因為有誤判過」；
+// 拆開貼的假換群、冒用管理員名字的同一波（維護者 2026-12-24「修 然後重啟」「冒用的規則需要有假換群才踢，因為有誤判過」；
 // 12/25「改成『冒用管理員名字＋確認是假換群』就連人一起踢」「記事本也要確認」）。
-// 起因：12/24 19:33 xAI Grok 群，同一人 31 秒內把一篇假換群拆成三則——公告（沒連結）、只有 is.gd 短網址（主機被 Cloudflare 擋，讀不到）、
+// 起因：12/24 19:33 B 群，同一人 31 秒內把一篇假換群拆成三則——公告（沒連結）、只有 is.gd 短網址（主機被 Cloudflare 擋，讀不到）、
 // 「重新➕一下」。兩個模型都判詐騙，但守衛一則一則看：公告要跟連結同一則才標注，只有連結的那則只發「請人工看」，三則都留在群裡。
 //
 // 規則一（拆開貼）：同群同一人前後 windowMinutes（預設 10）分鐘內，有「確認的搬家文」（confirmedMoveText），又貼過「讀不到的連結」或「別群邀請」
@@ -41,7 +41,7 @@ export function confirmedMoveText(entry = {}, { rawScore, strongScore = 6, warni
   return Number(rawScore) >= strongScore;
 }
 
-/** 算不算「冒用管理員名字」（規則三踢人、公告用語）：同名、塞字一定算；相近的只有對方名字夠長（5 字以上）才算，免得暱稱裡剛好有 AI、Ken 的人被當成冒用。kind／matched 來自 classifyProtectedName。 */
+/** 算不算「冒用管理員名字」（規則三踢人、公告用語）：同名、塞字一定算；相近的只有對方名字夠長（5 字以上）才算，免得暱稱裡剛好有 AI、Ben 的人被當成冒用。kind／matched 來自 classifyProtectedName。 */
 export function clearlyImpersonates({ kind, matched } = {}) {
   return kind === "exact" || kind === "forged" || (kind === "similar" && normalizeGuardName(matched).length >= 5);
 }

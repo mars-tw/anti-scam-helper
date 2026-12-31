@@ -128,7 +128,7 @@ test("2) 提案：UNSURE 釣魚彈窗／ClickFix 只通知；反例不通知", (
   assert.ok(!MINER_KICKABLE.has("ClickFix 終端貼指令"));
 });
 
-// ── 追加：今天新手法案例＋正常反例；punycode 同類；Hao0321 隱形字元冒名（不改踢人條件）──
+// ── 追加：今天新手法案例＋正常反例；punycode 同類；Tao0456 隱形字元冒名（不改踢人條件）──
 const normalizeName = (name) =>
   String(name ?? "")
     .normalize("NFKC")
@@ -250,7 +250,7 @@ test("催促安裝圖：同時帶短網址或 QR 才通知；單獨不通知；�
   // 有一般官網網址但無短網址／QR、且口號不算「短網址」→ 不因本規則通知（避免誤傷官方下載頁）
   assert.equal(imageNotify("UNSURE", "催促安裝官方 Pionex App，頁面 pionex.com，無QR無短網址").notify, false);
   assert.ok(!MINER_KICKABLE.has("催促安裝＋短網址或QR"));
-  // 三種群：此通知名不在踢人類別 → 踢人／非踢人／Hao0321 只警告皆不踢
+  // 三種群：此通知名不在踢人類別 → 踢人／非踢人／Tao0456 只警告皆不踢
   const names = ["催促安裝＋短網址或QR"];
   assert.equal(minerAction({ perChatKick: true, reasons: names, verdict: "UNSURE", model: "local-vlm", review: "UNSURE" }), "notice");
   for (const chatId of ["cKick", "cOther", "cWarn1", "cWarn2", "cWarn3", "cBear", "cLearn"]) {
@@ -269,8 +269,8 @@ test("催促安裝圖：同時帶短網址或 QR 才通知；單獨不通知；�
   }
 });
 
-test("暱稱加隱形字元冒名 Hao0321：可識別；Hao0321 只警告群不踢；無隱形字元不升級", () => {
-  const OWNER = "Hao0321";
+test("暱稱加隱形字元冒名 Tao0456：可識別；Tao0456 只警告群不踢；無隱形字元不升級", () => {
+  const OWNER = "Tao0456";
   const ownerKey = normalizeName(OWNER);
   const looks = (a, b) => looksLike(a, b);
   const FAKE_INVITE = "本群明天刪除請加新群 https://line.me/ti/g2/AbCdEfGh";
@@ -296,7 +296,7 @@ test("暱稱加隱形字元冒名 Hao0321：可識別；Hao0321 只警告群不�
   assert.equal(decideImpersonationKick({ ...baseKick, senderName: OWNER }).kick, false);
   assert.equal(decideImpersonationKick({ ...baseKick, senderName: OWNER + " " }).reason, "no-invisible");
   assert.equal(decideImpersonationKick({ ...baseKick, senderName: "@" + OWNER }).reason, "no-invisible");
-  // 三種群：隱形冒名＋假群邀請 — 踢人群可踢；Hao0321 只警告三群不踢
+  // 三種群：隱形冒名＋假群邀請 — 踢人群可踢；Tao0456 只警告三群不踢
   const dark = OWNER + "\u200B";
   assert.equal(
     kickScopeDecision({

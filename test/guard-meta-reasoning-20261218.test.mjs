@@ -1,4 +1,4 @@
-// 12/18（士軒「順便查一下 Meta 為什麼會回空白答案」）：Meta 的 muse 模型是推理模型，預設推理檔位高
+// 12/18（維護者「順便查一下 Meta 為什麼會回空白答案」）：Meta 的 muse 模型是推理模型，預設推理檔位高
 // （wonder＝max、spark-1.3＝high），推理字數吃掉 max_output_tokens → 回應只剩 reasoning、沒有答案（status: incomplete）。
 // 節點設 effort 就送 reasoning.effort；空回答記下原因；錯誤分類不再把環境變數名稱當錯誤碼。全部假資料，不連外網。
 import { test } from "node:test";

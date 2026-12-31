@@ -1,4 +1,4 @@
-// 11/19 07:32／07:35／07:36 士軒：偽造受保護名＋群邀／短網址／QR 只刪不踢；假名人＋LINE@ 只刪不踢。
+// 11/19 07:32／07:35／07:36 維護者：偽造受保護名＋群邀／短網址／QR 只刪不踢；假名人＋LINE@ 只刪不踢。
 // 07:35 已取代 07:32 的範圍（改以 impersonationNamesOf 判定）；07:36 規則 D 仍在（protectedNamesOf）。
 // 單元測試為主；假 ID、假網址，不連外網。
 import test from "node:test";
@@ -265,7 +265,7 @@ async function runGuard({ live = [], config: extra = {}, waitMs = 6000, gapMs = 
     ...extra,
   };
   const cfgPath = join(dir, "guard.config.json");
-  config.highRisk9 = { impersonationNarrowScope: false, ...(config.highRisk9 ?? {}) }; // 12:07 收窄版（Grok Bot 13:35 也套到 forged-name-delete）預設開；本檔驗的是舊的偽造名刪文規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs F 段）
+  config.highRisk9 = { impersonationNarrowScope: false, ...(config.highRisk9 ?? {}) }; // 12:07 收窄版（審查者 13:35 也套到 forged-name-delete）預設開；本檔驗的是舊的偽造名刪文規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs F 段）
   writeFileSync(cfgPath, JSON.stringify(config));
   const child = spawn(process.execPath, ["--import", NET_MOCK, "guard/guard.mjs", cfgPath], {
     cwd: ROOT,

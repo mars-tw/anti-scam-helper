@@ -32,7 +32,7 @@ test("投票／領券：正反例", () => {
   assert.deepEqual(f("投票截止了喔"), []);
   assert.deepEqual(f("幫我投票 https://www.youtube.com/watch?v=abc"), []);
   assert.deepEqual(f("投票表單 https://forms.gle/abc123"), []);
-  assert.deepEqual(f("派網投票活動，驗證碼傳給我"), []);
+  assert.deepEqual(f("Pionex投票活動，驗證碼傳給我"), []);
   assert.deepEqual(f("不要相信領飲料券要你回傳驗證碼的訊息"), []);
   assert.deepEqual(f("幫我投票 https://vote.example.test/a", { protectedSender: true }), []);
 });

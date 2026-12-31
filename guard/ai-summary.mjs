@@ -24,7 +24,7 @@ export const SUMMARY_DEFAULTS = {
   cooldownMinutes: 10,
   /** 補掃到的指令超過幾分鐘就不理（和 @ 回覆的補回上限一致）。 */
   maxAgeMinutes: 10,
-  /** 士軒 11/4：整理對話只抓最近 N 天（全部／過長範圍都卡在這上限）。 */
+  /** 維護者 11/4：整理對話只抓最近 N 天（全部／過長範圍都卡在這上限）。 */
   maxHistoryDays: 7,
   budgetTokens: 4_000_000,
   chunkTokens: 180_000,
@@ -53,7 +53,7 @@ function taipeiMidnight(now, daysAgo = 0) {
   return Math.floor((now + offset) / 86_400_000) * 86_400_000 - offset - daysAgo * 86_400_000;
 }
 
-/** 最近 N 天的 since（士軒 11/4：整理對話上限）。 */
+/** 最近 N 天的 since（維護者 11/4：整理對話上限）。 */
 export function summarySinceFloor(now = Date.now(), maxDays = SUMMARY_DEFAULTS.maxHistoryDays) {
   return now - Math.max(1, Number(maxDays) || SUMMARY_DEFAULTS.maxHistoryDays) * 86_400_000;
 }
@@ -68,7 +68,7 @@ export function clampSummarySince(command, now = Date.now(), maxDays = SUMMARY_D
   return Math.max(since, floor);
 }
 
-/** 解析指令；不是指令回 null。since：只整理這個時間之後（士軒 11/4 起預設與上限皆為最近 7 天）。 */
+/** 解析指令；不是指令回 null。since：只整理這個時間之後（維護者 11/4 起預設與上限皆為最近 7 天）。 */
 export function parseSummaryCommand(text, now = Date.now(), { maxDays = SUMMARY_DEFAULTS.maxHistoryDays } = {}) {
   const match = CMD.exec(String(text ?? ""));
   if (!match) return null;

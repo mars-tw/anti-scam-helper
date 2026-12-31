@@ -1,4 +1,4 @@
-// 12/2 22:06 生影片交件排隊自動重試（士軒「請自動重試」；整天交件都回 503「video queue is full, please retry later」）：純函式測試，假時鐘＋假 fetch，不連 Agnes。
+// 12/2 22:06 生影片交件排隊自動重試（維護者「請自動重試」；整天交件都回 503「video queue is full, please retry later」）：純函式測試，假時鐘＋假 fetch，不連 Agnes。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { imageGenConfig } from '../guard/image-gen.mjs';
@@ -19,7 +19,7 @@ const seq = (c, ...items) => { let i = 0; const calls = []; const f = async (url
 const run = (c, f, extra = {}) => createVideoTaskQueued({ fetchImpl: f, cfg, apiKey: KEY, prompt: '柴犬奔跑', sleep: c.sleep, now: c.now, random: () => 0, ...extra });
 
 test('設定：排隊每 300 秒重試（12/10 起，原本 120 秒）、最多 30 分鐘（預設）；config 可調，0＝關閉排隊；超出範圍用預設', () => {
-  // 12/10（士軒「生影每五分鐘重試」）：排隊重試間隔 120 → 300 秒。
+  // 12/10（維護者「生影每五分鐘重試」）：排隊重試間隔 120 → 300 秒。
   assert.equal(VIDEO_GEN_DEFAULTS.queueRetryIntervalSeconds, 300); assert.equal(VIDEO_GEN_DEFAULTS.queueMaxMinutes, 30);
   { const d = videoGenConfig({}, IMG); assert.equal(d.queueRetryIntervalSeconds, 300); assert.equal(d.queueMaxMinutes, 30); }
   const c2 = videoGenConfig({ queueRetryIntervalSeconds: 0.5, queueMaxMinutes: 0.1 }, IMG); assert.equal(c2.queueRetryIntervalSeconds, 0.5); assert.equal(c2.queueMaxMinutes, 0.1);

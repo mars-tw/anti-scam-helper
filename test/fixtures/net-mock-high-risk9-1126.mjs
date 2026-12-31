@@ -32,7 +32,7 @@ globalThis.fetch = async function mockFetch(input, init) {
   }
   if (host === 'cf.example.test') return new Response('<html><title>Just a moment...</title></html>', { status: 403, headers: { 'content-type': 'text/html', server: 'cloudflare', 'cf-ray': 'x', 'cf-mitigated': 'challenge' } });
   if (PAGES[host]) return html(...PAGES[host]);
-  // 11/26 Grok Bot 裁定（任何連結展開失敗都算無法辨識）：一般網域回 404。
+  // 11/26 審查者 裁定（任何連結展開失敗都算無法辨識）：一般網域回 404。
   if (host === 'gone.example.test') return new Response('not found', { status: 404, headers: { 'content-type': 'text/html' } });
   if (host === 'line.me' || host.endsWith('.line.me') || host === 'lin.ee') return new Response('', { status: 404 });
   throw new TypeError('fetch failed (offline mock)');

@@ -48,7 +48,7 @@ test("補送也失敗就停，不再送第三次", async () => {
   assert.equal(result.answer.type, "error");
 });
 
-// 11/28 11:16（Grok Bot 准）：原本一次就拿掉 @ 與引用；改成階段 1 只拿掉引用、保留 @，再失敗才拿掉 @。完整情境見 guard-notice-retry-mention-20261128.test.mjs。
+// 11/28 11:16（審查者 准）：原本一次就拿掉 @ 與引用；改成階段 1 只拿掉引用、保留 @，再失敗才拿掉 @。完整情境見 guard-notice-retry-mention-20261128.test.mjs。
 test("LINE 端 SEND_FAILED：第一次補送只拿掉引用、保留 @", async () => {
   const server = fakeServer([{ type: "error", code: "SEND_FAILED" }, { type: "sent" }]);
   await sendNotice(server.send, { chatId: "c", text: "@u t", mentions: [{ userId: "u", start: 0, end: 2 }], replyTo: "999" });

@@ -220,7 +220,7 @@ test("cloudComplete 設定 Grok 在 Claude 前，B 餘額不足仍先試 A、不
   assert.deepEqual(used, ["TEST_KR_A"]); // B 已冷卻
 });
 
-// ── Grok Bot 15:34／18:27：llm 鏈加 OpenAI（OPENAI_API_KEY_2／_1／_3，gpt-6.1-terra）；順序 B → C → OpenAI 2／1／3 → Claude A → Grok → Meta ──
+// ── 審查者 15:34／18:27：llm 鏈加 OpenAI（OPENAI_API_KEY_2／_1／_3，gpt-6.1-terra）；順序 B → C → OpenAI 2／1／3 → Claude A → Grok → Meta ──
 test("isQuotaExhausted 也認 OpenAI 的 no credits remaining（429）", () => {
   assert.equal(isQuotaExhausted(new Error("HTTP 429 [insufficient_quota: You have no credits remaining. Add credits to continue.]")), true);
   assert.equal(isQuotaExhausted(new Error("HTTP 429: You have no credits remaining. Add credits to keep using the API")), true);
@@ -228,7 +228,7 @@ test("isQuotaExhausted 也認 OpenAI 的 no credits remaining（429）", () => {
 });
 
 function openAiChain() {
-  // 新 config 順序（Grok Bot 18:27 改回）：B → C → O2 → O1 → O3 → A → Grok → Meta
+  // 新 config 順序（審查者 18:27 改回）：B → C → O2 → O1 → O3 → A → Grok → Meta
   const meta = metaNode();
   const grok = xaiGrok({ fallback: meta });
   const A = anth("TEST_KR_A", { fallback: grok });

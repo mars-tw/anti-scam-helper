@@ -1,4 +1,4 @@
-// 11/28 Grok Bot 12:43 裁示：A（守衛正常關閉 WS）＋B（即時推播停擺偵測，只加密補掃）單元測試。
+// 11/28 審查者 12:43 裁示：A（守衛正常關閉 WS）＋B（即時推播停擺偵測，只加密補掃）單元測試。
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-// 反詐 11/14 提案，Grok Bot 06:53 准開工：刪除節奏（全域節流）與帳號限制冷卻。
+// 反詐 11/14 提案，審查者 06:53 准開工：刪除節奏（全域節流）與帳號限制冷卻。
 // 純模組：不碰網路、不碰檔案；測試見 test/guard-delete-pace-1114.test.mjs。
 // 只管 message:delete：member:remove（踢人）、message:send、其他 frame 一律不經節流、不排隊、不被冷卻擋。
 

@@ -1063,7 +1063,7 @@ test("mentions and replies reach LINE only for people and messages this chat has
   assert.equal((await env.client.until((frame) => frame.requestId === "dm")).code, "INVALID_REQUEST", "1:1 chats have nobody to tag");
 });
 
-// 士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」：社群的群主／共同管理員（皇冠）沒在最近訊息裡講話也能 @。
+// 維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」：社群的群主／共同管理員（皇冠）沒在最近訊息裡講話也能 @。
 test("OpenChat owner and co-admins (LINE's crown) can be tagged without having spoken; anyone else still cannot", async (t) => {
   const env = await signedIn(t);
   const SQUARE = `m${"9".repeat(32)}`;
@@ -1828,7 +1828,7 @@ test("a bot reads its OpenChat's own invite links and looks up tickets read-only
   assert.equal((await ask({ type: "invite:own", requestId: "i4", chatId: SQUARE })).code, "INVITE_OWN_FAILED");
 });
 
-test("a bot lists an OpenChat's owner and co-admins read-only, only in its own OpenChats (士軒 12/14)", async (t) => {
+test("a bot lists an OpenChat's owner and co-admins read-only, only in its own OpenChats (維護者 12/14)", async (t) => {
   const SQUARE = `m${"8".repeat(32)}`;
   const env = await botEnv(t, { chats: [CHAT, SQUARE] });
   env.provider.channels = [...env.provider.channels, { channelId: SQUARE, kind: "square", name: "社群" }];
@@ -1849,7 +1849,7 @@ test("a bot lists an OpenChat's owner and co-admins read-only, only in its own O
   assert.deepEqual(env.provider.calls.filter(([kind]) => kind === "managers").map(([, chatId]) => chatId), [SQUARE, SQUARE]);
 });
 
-// ── 士軒 11/27 12:11「讓他可以傳圖」：bot HTTP 上傳＋用該 mediaId 發圖 ──
+// ── 維護者 11/27 12:11「讓他可以傳圖」：bot HTTP 上傳＋用該 mediaId 發圖 ──
 const botUpload = (env, body, headers = {}) => fetch(`http://127.0.0.1:${env.port}/api/media/upload`, {
   method: "POST",
   headers: { Authorization: `Bearer ${env.token}`, "Content-Type": "image/png", "Content-Length": String(body.length), ...headers },
@@ -1925,7 +1925,7 @@ test("bot image upload sniffs bytes, rejects junk, and uses the image size budge
   assert.equal(large.status, 413);
 });
 
-// ── 士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」：bot 上傳 MP4 並用該 mediaId 發影片 ──
+// ── 維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」：bot 上傳 MP4 並用該 mediaId 發影片 ──
 const MP4 = (() => { const b = Buffer.concat([Buffer.alloc(4), Buffer.from("ftypisom"), Buffer.alloc(3000, 7)]); b.writeUInt32BE(16, 0); return b; })();
 test("a bot uploads an MP4 (video budget) and sends it as a video; the bytes decide the type", async (t) => {
   const env = await botEnv(t);

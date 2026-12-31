@@ -1,4 +1,4 @@
-// 反詐 11/14 提案，Grok Bot 06:53 准開工：刪除節奏與帳號限制冷卻（假時鐘、原始碼守門，不連網）。
+// 反詐 11/14 提案，審查者 06:53 准開工：刪除節奏與帳號限制冷卻（假時鐘、原始碼守門，不連網）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -135,7 +135,7 @@ test("守門：call() 內節流只套在 message:delete，踢人不進 slot()、
   assert.ok(call.includes("const paced = pacedFrame(frame);"));
   assert.ok(call.includes("paced ? deletePacer.slot()"));
   assert.ok(call.includes("if (paced && deletePacer.coolingDown())"));
-  // 士軒 11/14 11:45–11:50「所有刪除走 B1 節流」規則的刻意例外（需 Grok Bot 審）：
+  // 維護者 11/14 11:45–11:50「所有刪除走 B1 節流」規則的刻意例外（需 審查者 審）：
   // 刪文踢人送 member:remove（會連帶刪該則訊息）前也排 slot()，所以全檔恰好 2 次：call() 內 1 次、handleLureKick 內 1 次。
   assert.equal(count(guardSrc, "deletePacer.slot()"), 2);
   assert.equal(count(call, "deletePacer.slot()"), 1);
@@ -251,8 +251,8 @@ test("守門：設定預設值與註解標示", () => {
   assert.ok(guardSrc.includes("restrictedCooldownMs: 600_000"));
   assert.ok(guardSrc.includes("minGapMs: 3000"));
   assert.ok(guardSrc.includes("config.deletePace"));
-  assert.ok(paceSrc.includes("反詐 11/14 提案，Grok Bot 06:53 准開工"));
-  assert.ok(!paceSrc.includes("士軒說"));
+  assert.ok(paceSrc.includes("反詐 11/14 提案，審查者 06:53 准開工"));
+  assert.ok(!paceSrc.includes("維護者說"));
 });
 
 // ── 反詐 11/14：守衛端推斷帳號限制（不改 LINE 服務）──

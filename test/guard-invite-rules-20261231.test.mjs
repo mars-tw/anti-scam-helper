@@ -1,5 +1,5 @@
-// 12/31（士軒「兩條都上線」；回測 11/26～12/31）：
-// 規則 1：黑名單網域／已知詐騙邀請碼，能刪的群一律刪文，不踢人的群照樣不踢（Codex 群同一個黑名單網址一個月貼 19 次，都只貼評分沒刪）。
+// 12/31（維護者「兩條都上線」；回測 11/26～12/31）：
+// 規則 1：黑名單網域／已知詐騙邀請碼，能刪的群一律刪文，不踢人的群照樣不踢（A 群同一個黑名單網址一個月貼 19 次，都只貼評分沒刪）。
 // 規則 2：新面孔（守衛看過的發言少於 5 則）貼別的 LINE 社群，介紹看起來正常也先刪文、請管理員確認，不踢；AI／行業社群、老成員、網站裡順帶的 LINE 連結不算。
 // cA＝踢人群；cN＝不踢人但能刪文的群（像 Codex）；cW＝只警告的群。
 import assert from 'node:assert/strict';
@@ -176,7 +176,7 @@ test('規則 2 不算的：AI 社群、老成員、網站裡順帶的 LINE 連�
     assert.deepEqual(acted(r), { kicked: 0, deleted: 0 }, `${id} ${JSON.stringify(r.logs.filter((x) => x.messageId === id).map((x) => x.action))}`);
   }
 });
-test('沒有刪文權限的群（像派網，LINE 拒絕刪）：試刪失敗只發一則通知請管理員處理，不連發', async () => {
+test('沒有刪文權限的群（像交易群，LINE 拒絕刪）：試刪失敗只發一則通知請管理員處理，不連發', async () => {
   for (const [id, text] of [['p1', BLACK], ['p2', CAMP]]) {
     const r = await run('cN', id, text, { noDelete: true, done: (s) => s.sends.length > 0 && s.logs.some((x) => x.messageId === id && /delete-failed$/.test(x.action)) });
     assert.equal(r.removes.length, 0);

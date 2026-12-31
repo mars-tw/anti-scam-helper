@@ -172,7 +172,7 @@ test('e psce 展開失敗：unreachable、不改寫、不加分、不崩潰', as
 test('f op.psce.pw 已在 scamDomains：不走 psce 展開改寫，照舊已知詐騙網域', async () => {
   const r = await run('看看 https://op.psce.pw/x', { config: { scamDomains: ['op.psce.pw', 'huoshan688.psce.pw'] }, done: (x) => namesOf(x).includes('已知詐騙網域') });
   assert.ok(!expanded(r));
-  // 11/26 每日學習（士軒 21:03「一律打開連結檢查」）：highRisk9 連已知詐騙網域讀內容確認五類（只讀、不改寫、不放行）；
+  // 11/26 每日學習（維護者 21:03「一律打開連結檢查」）：highRisk9 連已知詐騙網域讀內容確認五類（只讀、不改寫、不放行）；
   // 有連線的話只能是 highRisk9 那一次，psce 改寫路徑仍不連。
   if (r.fetched.includes('op.psce.pw')) assert.ok(r.logs.some((x) => x.action === 'high-risk9-expanded' && x.messageId === 'm'), JSON.stringify(r.fetched));
   assert.ok(namesOf(r).includes('已知詐騙網域'));

@@ -1,4 +1,4 @@
-// 士軒 11/27 10:13／10:14：看圖一般引流只刪一則不連刪；確定詐騙照舊連刪；Robin 週報群茶會報名截圖放行（全假資料）。
+// 維護者 11/27 10:13／10:14：看圖一般引流只刪一則不連刪；確定詐騙照舊連刪；範例電子報群茶會報名截圖放行（全假資料）。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import test from "node:test";
 import { deflateSync } from "node:zlib";
 import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies, ROBIN_FIXTURE } from "./hao-fixture.mjs";
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies, ROBIN_FIXTURE } from "./tao-fixture.mjs";
 import { exchangeImageNoLink } from "../guard/exchange-nolink.mjs";
 import { LureSenderState, VISION_DAYTRADE_LURE, VISION_GENERAL_LURE, VISION_HASHRATE_LURE, generalLureSignal, lureGateAllows, lureWindowMs, visionLureDecision, visionLureKind, visionLureTopic } from "../guard/lure-kick.mjs";
 
@@ -175,9 +175,9 @@ test("一般引流（無權限群）：只刪引流那一則；前面舊文不�
   assert.ok(acts(r, "lure-kick-blocked").some((l) => l.reason === "general-lure-no-kick"));
 });
 
-test("一般引流（Hao 類群有權限）：同樣只刪一則、後續發言不刪", async () => {
-  const hao = HAO_NO_AUTO_KICK[0].chatId;
-  const r = await runGuard({ kickMode: "notify", groupPolicies: haoPolicies(), notify: { enabled: true, chats: [hao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: hao }), text({ channelId: hao, messageId: "t2", at: 2200, createdAt: later(2) })], { ...lureOpts(STAR), channels: [{ channelId: hao, name: "社群H", kind: "square" }], history: adminHist(hao), waitMs: 4500 });
+test("一般引流（Tao 類群有權限）：同樣只刪一則、後續發言不刪", async () => {
+  const tao = TAO_NO_AUTO_KICK[0].chatId;
+  const r = await runGuard({ kickMode: "notify", groupPolicies: taoPolicies(), notify: { enabled: true, chats: [tao], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: tao }), text({ channelId: tao, messageId: "t2", at: 2200, createdAt: later(2) })], { ...lureOpts(STAR), channels: [{ channelId: tao, name: "社群H", kind: "square" }], history: adminHist(tao), waitMs: 4500 });
   assert.equal(r.removes.length, 0);
   assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1"]);
   assert.equal(acts(r, "lure-followup-deleted").length, 0);
@@ -203,7 +203,7 @@ test("config.lureKick.generalChainDelete:true 恢復舊行為（一般引流連�
 });
 
 test("Robin 群茶會報名截圖：放行——不刪、不踢、不通知、不開連刪、後續發言不刪", async () => {
-  const ch = [{ channelId: ROBIN, name: "ChatGPT/Claude AI 代理與自動化｜Robin AI 週報 @ Substack", kind: "square" }];
+  const ch = [{ channelId: ROBIN, name: "範例電子報社群", kind: "square" }];
   for (const answer of [EVENT, TEA]) {
     const r = await runGuard({ kickMode: "notify", lureKick: ROBIN_CFG, notify: { enabled: true, chats: [ROBIN], cooldownSeconds: 0, beforeActionMs: 10 } }, [image({ channelId: ROBIN }), text({ channelId: ROBIN, messageId: "t2", text: "13", at: 2200, createdAt: later(2) })], { ...lureOpts(answer), channels: ch, history: adminHist(ROBIN), waitMs: 4500 });
     assert.equal(r.deletes.length, 0, answer);

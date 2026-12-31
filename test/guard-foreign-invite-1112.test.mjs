@@ -1,4 +1,4 @@
-// 士軒 11/12 11:16 補充：保留 ed4a8a5 既有踢人；別群直連只補刪文標注，同人窗口不連鎖。
+// 維護者 11/12 11:16 補充：保留 ed4a8a5 既有踢人；別群直連只補刪文標注，同人窗口不連鎖。
 // 全部使用假 ID／假邀請碼、程式產生的空白 PNG、loopback 假 LINE／LLM；不連外網。
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -12,7 +12,7 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 import { outboundGate, strongFeature, STRONG_FOREIGN_INVITE, STRONG_REVIEWED_FOREIGN_INVITE, STRONG_SAME_MINUTE } from '../guard/strong-gate.mjs';
 import { kickCategory } from '../guard/kick-scope.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -81,7 +81,7 @@ function normalizeLog(entry) {
 // 11/13 刻意修正日誌標籤：remove() 不再讓上游 entry.action 蓋掉 flagged／removed 等，原值改放 sourceAction；只對「候選版」換回舊形狀再比對（frames 仍嚴格比對）。
 const RESTORED_ACTIONS = new Set(['flagged', 'removed', 'failed', 'dry-run', 'kick-suppressed']);
 const restoreLabel = (x) => { if (x.sourceAction === undefined || !RESTORED_ACTIONS.has(x.action)) return x; const { sourceAction, ...rest } = x; return { ...rest, action: sourceAction }; };
-// 12/2 士軒 16:21「已確認的改成直接寫是詐騙」：只改通知用語（notified 多記 confirmedBy）；候選版換回 ed4a8a5 用語再比對，
+// 12/2 維護者 16:21「已確認的改成直接寫是詐騙」：只改通知用語（notified 多記 confirmedBy）；候選版換回 ed4a8a5 用語再比對，
 // 踢人、刪文、@、引用、其他紀錄仍逐欄嚴格比對（換回只認這四種固定開頭，其餘文字不動）。
 const restoreWording = (f) => {
   if (f.type !== 'message:send' || typeof f.text !== 'string' || !f.text.includes('這是詐騙')) return f;
@@ -94,7 +94,7 @@ const restoreWording = (f) => {
   return { ...f, text };
 };
 const restoreConfirmedBy = (x) => { if (x.confirmedBy === undefined) return x; const { confirmedBy, ...rest } = x; return rest; };
-// 12/4 第三輪 士軒「踢人刪文時一定要告知理由」：已移出／已刪除通知多了「（原因：…）」、判定紀錄多了 kickCategory（可踢類別，通知的理由來源）。
+// 12/4 第三輪 維護者「踢人刪文時一定要告知理由」：已移出／已刪除通知多了「（原因：…）」、判定紀錄多了 kickCategory（可踢類別，通知的理由來源）。
 // 候選版把這兩樣拿掉再比對；踢人、刪文、@、引用、其他文字與紀錄仍逐欄嚴格比對。理由本身在 guard-action-reason-20261204 測。
 const stripWhy = (f) => (f.type === 'message:send' && typeof f.text === 'string' ? { ...f, text: f.text.replace(/（原因(?:同前一則)?：[^\n]*?）。/, '。') } : f);
 const restoreKickCategory = (x) => { if (x.kickCategory === undefined) return x; const { kickCategory, ...rest } = x; return rest; };
@@ -115,7 +115,7 @@ async function unchangedKick(caseId, opts, target) {
   const candidate = await runGuard(opts);
   assert.ok(candidate.logs.some((x) => x.action === 'removed' && x.messageId === target), `${caseId} 候選版必須記 action removed`);
   const trace = moderationTrace(candidate, true);
-  // 12/4 第三輪 士軒「踢人刪文時一定要告知理由」：ed4a8a5 有些案例踢了人，「已移出」通知卻被發話閘擋掉（悄悄踢）。
+  // 12/4 第三輪 維護者「踢人刪文時一定要告知理由」：ed4a8a5 有些案例踢了人，「已移出」通知卻被發話閘擋掉（悄悄踢）。
   // 現在一定公告並附理由：先確認真的發了一則帶原因的「已移出」，再把它換回基準的「被擋下」紀錄，其餘仍逐欄嚴格比對。
   const gatedDone = expected.logs.find((x) => x.action === 'outbound-gated' && x.kind === 'done-removed' && x.messageId === target);
   if (gatedDone) {
@@ -287,7 +287,7 @@ test('F13 出站閘只認 foreignInvite＋review SCAM，踢人分類不變', () 
 });
 
 for (const [label, options, expectedReview] of [
-  ['F1 dtyg 第一層 OK、覆核 SCAM', {}, 'SCAM'],
+  ['F1 第一層 OK、覆核 SCAM', {}, 'SCAM'],
   ['F2 第一層 OK、覆核 OK', { reviewAnswer: 'OK\n正常' }, 'OK'],
   ['F3 第一層與覆核 HTTP 503 不可用', { unavailable: true }, 'UNAVAILABLE'],
 ]) test(`${label}：別群直連刪文標注一次、不踢`, async () => {
@@ -301,7 +301,7 @@ for (const [label, options, expectedReview] of [
 
 test('F4 同人同群 createdAt 前後 60 秒含邊界；不同人／不同群／超過一毫秒及不連鎖', async () => {
   const t = Date.now() - 180_000;
-  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
   const r = await runGuard({ invites: OTHER, config: { notifyOnce: { enabled: false } }, live: [
     msg('before-out', { text: '大家早安', createdAt: t - 60_001 }),
     msg('before-edge', { text: '大家早安', createdAt: t - 60_000 }),
@@ -468,7 +468,7 @@ test('F15 同 messageId 重送不重刪、不重標', async () => {
 for (const [label, offset, tag] of [['同分鐘', 1000, 'same-minute'], ['超出 60 秒窗口', 60_001, 'foreign-invite']]) test(`R2 同人同文收回重發：新 messageId 在${label}仍再次刪文與標注`, async () => {
   const t = Date.now() - 120_000;
   let firstNoticeCount;
-  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
   const r = await runGuard({ invites: OTHER, config: { notifyOnce: { enabled: false } }, live: [msg('original', { text: TEXT_FAKE, createdAt: t })], scenario: async ({ send, until, unsend }) => {
     const first = await until((r) => hasLog(r, 'foreign-invite-deleted', 'original') && notified(r, 'original').length >= 1);
     firstNoticeCount = first.sends.length;
@@ -488,7 +488,7 @@ for (const [label, offset, tag] of [['同分鐘', 1000, 'same-minute'], ['超出
 test('R2 詢問同人同文新 messageId 再標、同一 messageId 重送不重標', async () => {
   const first = msg('ask-original', { senderName: '詢問者甲', text: `這是詐騙嗎 ${INVITE}` });
   const second = { ...first, messageId: 'ask-reposted' };
-  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
   const r = await runGuard({ invites: OTHER, config: { notifyOnce: { enabled: false } }, live: [first], scenario: async ({ send, until, unsend }) => {
     await until((r) => notified(r, 'ask-original').length === 1);
     unsend('ask-original'); send(second);

@@ -1,4 +1,4 @@
-// 士軒 11/13：stockLureSignals 單元測試（全假資料、純函式）：今天兩案、簡體、變體、弱語境（review）、誤判、url.kr、出站總閘。
+// 維護者 11/13：stockLureSignals 單元測試（全假資料、純函式）：今天兩案、簡體、變體、弱語境（review）、誤判、url.kr、出站總閘。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { STOCK_LURE_NAME, stockLureSignals } from '../guard/stock-lure.mjs';
@@ -169,7 +169,7 @@ test('誤判：只有《書名號》、或括號前沒有動詞 → code=false',
   assert.equal(stockLureSignals('飆股名單 加賴 abc123 傳《777》').code, false);
 });
 
-test('誤判：官方 LINE@（派網 021gojrr）＋暗號 → 不 strong 不 soft', () => {
+test('誤判：官方 LINE@（Pionex 021gojrr）＋暗號 → 不 strong 不 soft', () => {
   none(stockLureSignals('飆股跟單教學 加賴 https://page.line.me/021gojrr 傳【777】'));
   const s = stockLureSignals('台股名單 加賴 @021gojrr 傳【777】');
   assert.equal(s.official, true); none(s); assert.equal(s.review, false);

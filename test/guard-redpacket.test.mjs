@@ -5,7 +5,7 @@ import { makeRuleScorer } from "../guard/rules.mjs";
 
 const score = makeRuleScorer();
 
-test("官方紅包連結：派網、幣安、OKX、Bybit、LINE Pay 都算", () => {
+test("官方紅包連結：Pionex、幣安、OKX、Bybit、LINE Pay 都算", () => {
   for (const url of [
     "https://www.pionex.com/zh-TW/red-packet/AbC123",
     "https://s.binance.com/AbCd1234",
@@ -29,7 +29,7 @@ test("仿冒網域、子網域騙術、短網址、一般交易所頁面都不�
 });
 
 test("整則訊息：只有官方紅包連結才放行；夾帶加賴／私訊／付費字眼或其他連結不放行", () => {
-  assert.equal(isRedPacketOnly("🧧 派網紅包 https://www.pionex.com/zh-TW/red-packet/AbC123 搶到的說一聲").ok, true);
+  assert.equal(isRedPacketOnly("🧧 Pionex紅包 https://www.pionex.com/zh-TW/red-packet/AbC123 搶到的說一聲").ok, true);
   assert.equal(isRedPacketOnly("https://s.binance.com/AbCd1234").ok, true);
   assert.equal(isRedPacketOnly("紅包 https://www.pionex.com/zh-TW/red-packet/AbC 領不到私訊我").reason, "lure");
   assert.equal(isRedPacketOnly("紅包 https://s.binance.com/AbCd1234 先付手續費").reason, "lure");

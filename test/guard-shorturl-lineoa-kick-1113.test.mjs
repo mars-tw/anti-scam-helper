@@ -9,7 +9,7 @@ import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 import { tmpdir } from 'node:os';
 import { gateForConfig, makeEnforcementGate } from '../guard/enforcement-gate.mjs';
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from './hao-fixture.mjs';
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from './tao-fixture.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NET_MOCK = new URL('./fixtures/net-mock-shorturl-lineoa-1112.mjs', import.meta.url).href;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -124,7 +124,7 @@ const delDone = (r) => r.deletes.length >= 1 && hasLog(r, 'short-lineoa-deleted'
 const deleteAndMark = (r) => { assert.equal(r.deletes.length, 1); noKick(r); assert.ok(chatSends(r).length >= 1); };
 const kickedOnce = (r) => { assert.equal(r.removes.length, 1); assert.equal(r.removes[0].messageId, 'lot'); assert.equal(r.removes[0].deleteMessage, true); };
 const INVITE = '本群要解散了，請加入新群 https://line.me/ti/g2/FAKEINVITECODE';
-const HAO = HAO_NO_AUTO_KICK[0].chatId;
+const TAO = TAO_NO_AUTO_KICK[0].chatId;
 const both = () => ({ ...DUAL, config: base(), setup: flagOn, done: (x) => x.removes.length >= 1 && x.logs.some((l) => l.messageId === 'inv'), live: [msg('lot', { text: LOT('FkOa1') }), msg('inv', { text: INVITE, senderId: 'pOther', senderName: '另一位成員' })] });
 test('A1 kickChats 含 cA、GUARD_NO_KICK 全域檔＋全域與 cA kickMode notify：踢一次，有例外紀錄', async () => {
   const r = await run({ config: base(), setup: flagOn, done: (x) => x.removes.length >= 1 });
@@ -134,7 +134,7 @@ test('A1 kickChats 含 cA、GUARD_NO_KICK 全域檔＋全域與 cA kickMode noti
   assert.equal(ex[0].chatId, 'cA'); assert.equal(ex[0].messageId, 'lot'); assert.equal(ex[0].senderId, 'pRegular');
   assert.ok(!JSON.stringify(ex[0]).includes('洗盤'));
 });
-test('A2 cA 另有 kickNote 標籤（不在 Hao 名單）：仍踢', async () => {
+test('A2 cA 另有 kickNote 標籤（不在 Tao 名單）：仍踢', async () => {
   const r = await run({ config: base({ groupPolicies: { cA: { kickMode: 'notify', kickNote: '測試用備註標籤' } } }), setup: flagOn, done: (x) => x.removes.length >= 1 });
   kickedOnce(r); assert.ok(hasLog(r, 'short-lineoa-kick-exception', 'lot'));
 });
@@ -175,8 +175,8 @@ test('I GUARD_NO_KICK_CHATS 含 cA：不踢，退回刪文＋標注', async () =
   const r = await run({ config: base(), setup: (dir) => { flagOn(dir); writeFileSync(join(dir, 'no-kick-chats'), 'cA\n'); }, done: delDone });
   deleteAndMark(r); assert.ok(r.logs.some((x) => x.action === 'short-lineoa-kick-blocked' && x.reason === 'no-kick-chats'));
 });
-test('J Hao 群放進 kickChats：照擋，退回刪文＋標注', async () => {
-  const r = await run({ extraChannels: [HAO], config: { shortUrlLineOa: { kickChats: [HAO] }, groupPolicies: haoPolicies({ [HAO]: { kickMode: 'notify' } }), notify: notifyCfg({ chats: ['cA', 'cB', HAO] }) }, setup: flagOn, done: delDone }, LOT('FkOa1'), { channelId: HAO });
+test('J Tao 群放進 kickChats：照擋，退回刪文＋標注', async () => {
+  const r = await run({ extraChannels: [TAO], config: { shortUrlLineOa: { kickChats: [TAO] }, groupPolicies: taoPolicies({ [TAO]: { kickMode: 'notify' } }), notify: notifyCfg({ chats: ['cA', 'cB', TAO] }) }, setup: flagOn, done: delDone }, LOT('FkOa1'), { channelId: TAO });
   assert.equal(r.deletes.length, 1); noKick(r);
   assert.ok(r.logs.some((x) => x.action === 'short-lineoa-kick-blocked' && x.reason === 'recorded-kick-note'));
 });

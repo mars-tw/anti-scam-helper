@@ -1,5 +1,5 @@
-// 士軒 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」＋11/27 07:25「冒充管理員的人，聊天訊息也刪，但不踢」：
-// 冒名／自稱小幫手＋外部群邀請（含短網址展開）那條（impersonation-invite），經確認屬五類 → 刪＋踢（含 Hao 三群、只通知群）；其餘照 9082e81。全假資料、loopback 假 LINE／LLM、mock 展開，不連外網。
+// 維護者 11/26 21:01「新群詐騙 假精品詐騙 色情福利詐騙 假換群詐騙 投資群詐騙 一律刪文直接踢」＋11/27 07:25「冒充管理員的人，聊天訊息也刪，但不踢」：
+// 冒名／自稱小幫手＋外部群邀請（含短網址展開）那條（impersonation-invite），經確認屬五類 → 刪＋踢（含 Tao 三群、只通知群）；其餘照 9082e81。全假資料、loopback 假 LINE／LLM、mock 展開，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -117,18 +117,18 @@ async function runGuard(opts = {}) {
   }
 }
 
-// 12/25（士軒「冒用管理員名字＋確認是假換群就連人一起踢」）：下面標 DELETE_ONLY 的是「只刪不踢」的舊行為，固定關掉那條；新行為見 guard-impersonator-kick-20261225.test.mjs。
+// 12/25（維護者「冒用管理員名字＋確認是假換群就連人一起踢」）：下面標 DELETE_ONLY 的是「只刪不踢」的舊行為，固定關掉那條；新行為見 guard-impersonator-kick-20261225.test.mjs。
 const DELETE_ONLY = { splitMove: { kickImpersonators: false } };
 // ── 假資料 ──
-// cH＝Hao 型（全域 notify、列在 no-kick-chats、本帳號是共同管理員）；cN＝一般只通知群（本帳號是共同管理員）；cA＝踢人群；
-// cB＝本帳號沒刪除權限（noDeleteChats）；cM＝本帳號不是管理員；cW＝warnOnly（上井）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// cH＝Tao 型（全域 notify、列在 no-kick-chats、本帳號是共同管理員）；cN＝一般只通知群（本帳號是共同管理員）；cA＝踢人群；
+// cB＝本帳號沒刪除權限（noDeleteChats）；cM＝本帳號不是管理員；cW＝warnOnly（範例）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cN', 'cM', 'cW', 'cL', 'cX'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const selfAdmin = (c) => ({ messageId: `self-${c}`, channelId: c, senderId: 'uMe', senderName: '假機器人', senderRole: 'coAdmin', channelKind: 'square', contentType: 'NONE', text: '嗨', createdAt: Date.now() - 60_000 });
 const HISTORY = ['cH', 'cN', 'cA', 'cB', 'cW'].map(selfAdmin);
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true } },
   kickScope: { excludeChats: ['cX'] },
@@ -147,11 +147,11 @@ const removeOf = (r, id) => r.removes.filter((f) => f.messageId === id);
 const deleted = (r, id) => r.deletes.filter((f) => f.messageId === id);
 const sk = (r, id) => r.logs.find((x) => x.action === 'impersonation-invite-five-category-skip' && x.messageId === id);
 const kl = (r, id) => r.logs.find((x) => x.action === 'impersonation-invite-five-category-kick' && x.messageId === id);
-// 11/27 07:01／07:13 那兩型（原本暱稱「小幫手-」）。Grok Bot 15:56 裁定 1：冒名邀請踢人的暱稱字樣只認「管理員」「小編」，
-// 所以走冒名路徑（impersonation-invite-five-category-kick）的測試改用「管理員- 娜娜」「小編- Puff」；「小幫手」「客服」改走一般暱稱路徑，見 H 段新增測試。
-const NANA = { senderId: 'pFakeNana', senderName: '管理員- 娜娜' };
+// 11/27 07:01／07:13 那兩型（原本暱稱「小幫手-」）。審查者 15:56 裁定 1：冒名邀請踢人的暱稱字樣只認「管理員」「小編」，
+// 所以走冒名路徑（impersonation-invite-five-category-kick）的測試改用「管理員- 美美」「小編- Puff」；「小幫手」「客服」改走一般暱稱路徑，見 H 段新增測試。
+const NANA = { senderId: 'pFakeNana', senderName: '管理員- 美美' };
 const PUFF = { senderId: 'pFakePuff', senderName: '小編- Puff' };
-const HELPER = { senderId: 'pFakeHelper', senderName: '小幫手- 娜娜' };
+const HELPER = { senderId: 'pFakeHelper', senderName: '小幫手- 美美' };
 const NEW_TEXT = '各位請統一加入新群，大家盡快 https://line.me/ti/g2/FkNewGrpImp1127';
 const NEW_SHORT = '請大家統一加入新群 https://urlvanish.com/PufNew';
 /** 踢人（連同這則一起刪）＋群內有「移出」通知；本機旗標不外流。 */
@@ -169,11 +169,11 @@ function assertKicked(r, id, chatId, categories) {
 }
 
 // ── A. 這次補的：確認屬五類 → 刪＋踢 ──
-test('07:01 型（Hao 禁踢群 cH）：暱稱「管理員- 娜娜」貼 line.me 群邀請＋要大家搬新群 → 踢＋刪（新群）', async () => {
+test('07:01 型（Tao 禁踢群 cH）：暱稱「管理員- 美美」貼 line.me 群邀請＋要大家搬新群 → 踢＋刪（新群）', async () => {
   const r = await go([msg('a1', { channelId: 'cH', ...NANA, text: NEW_TEXT })], { done: (s) => s.logs.some((x) => x.action === 'removed' && x.messageId === 'a1') });
   assertKicked(r, 'a1', 'cH', ['新群']);
 });
-test('07:13 型（Hao 禁踢群 cH）：「小編- Puff」貼 urlvanish 短網址、展開是群邀請＋叫大家加入新群 → 踢＋刪', async () => {
+test('07:13 型（Tao 禁踢群 cH）：「小編- Puff」貼 urlvanish 短網址、展開是群邀請＋叫大家加入新群 → 踢＋刪', async () => {
   const r = await go([msg('a2', { channelId: 'cH', ...PUFF, text: NEW_SHORT })], { done: (s) => s.logs.some((x) => x.action === 'removed' && x.messageId === 'a2') });
   assertKicked(r, 'a2', 'cH', ['新群']);
 });
@@ -220,27 +220,27 @@ test('踢人群 cA 照舊（既有 kickWithInvite 路徑）：只踢一次', asy
 
 // ── B. 對抗：不踢 ──
 test('真管理員本人（同 ID、senderRole）貼相同內容 → 不刪不踢', async () => {
-  const r = await go([msg('b1', { channelId: 'cH', senderId: 'pAdm', senderName: '小幫手- 娜娜', senderRole: 'admin', text: NEW_TEXT })]);
+  const r = await go([msg('b1', { channelId: 'cH', senderId: 'pAdm', senderName: '小幫手- 美美', senderRole: 'admin', text: NEW_TEXT })]);
   noKick(r); assert.equal(deleted(r, 'b1').length, 0, JSON.stringify(r.deletes));
 });
 test('真管理員（在 notify.admins 名單、沒帶 senderRole、暱稱像管理員）貼相同內容 → 不刪不踢', async () => {
-  const r = await go([msg('b1b', { channelId: 'cH', senderId: 'pAdm', senderName: '小幫手- 娜娜', text: NEW_TEXT })]);
+  const r = await go([msg('b1b', { channelId: 'cH', senderId: 'pAdm', senderName: '小幫手- 美美', text: NEW_TEXT })]);
   noKick(r); assert.equal(deleted(r, 'b1b').length, 0, JSON.stringify(r.deletes));
 });
-test('受保護 ID（protectedIds，真 Hao）暱稱像管理員貼相同內容 → 不刪不踢', async () => {
-  const r = await go([msg('b2', { channelId: 'cH', senderId: 'pHaoReal', senderName: '小幫手- 娜娜', text: NEW_TEXT })]);
+test('受保護 ID（protectedIds，真 Tao）暱稱像管理員貼相同內容 → 不刪不踢', async () => {
+  const r = await go([msg('b2', { channelId: 'cH', senderId: 'pTaoReal', senderName: '小幫手- 美美', text: NEW_TEXT })]);
   noKick(r); assert.equal(deleted(r, 'b2').length, 0, JSON.stringify(r.deletes));
 });
 test('白名單 ID 暱稱像管理員貼相同內容 → 不踢', async () => {
-  const r = await go([msg('b3', { channelId: 'cH', senderId: 'pWhite', senderName: '小幫手- 娜娜', text: NEW_TEXT })]);
+  const r = await go([msg('b3', { channelId: 'cH', senderId: 'pWhite', senderName: '小幫手- 美美', text: NEW_TEXT })]);
   noKick(r);
 });
-test('完全同名受保護暱稱（Hao0321、不同 ID）貼新群邀請 → 不踢（受保護名字永不踢，維持 9082e81）', async () => {
-  const r = await go([msg('b4', { channelId: 'cH', senderId: 'pFakeHaoExact', senderName: 'Hao0321', text: NEW_TEXT })]);
+test('完全同名受保護暱稱（Tao0456、不同 ID）貼新群邀請 → 不踢（受保護名字永不踢，維持 9082e81）', async () => {
+  const r = await go([msg('b4', { channelId: 'cH', senderId: 'pFakeTaoExact', senderName: 'Tao0456', text: NEW_TEXT })]);
   noKick(r);
 });
-test('名字相似受保護名（Hao0321c%）直貼新群邀請（邀請頁確認新群）→ 15:56 裁定 2：與短網址同樣走 high-risk9 經確認五類例外（不走冒名路徑）；完全同名 Hao0321 另有 b4 永不踢', async () => {
-  const r = await go([msg('b5', { channelId: 'cH', senderId: 'pFakeHaoSim', senderName: 'Hao0321c%', text: NEW_TEXT }), msg('b5s', { channelId: 'cH', senderId: 'pFakeHaoSim2', senderName: 'Hao0321c%', text: NEW_SHORT })], { done: (s) => s.logs.some((x) => x.messageId === 'b5' && x.action === 'removed') && s.logs.some((x) => x.messageId === 'b5s' && x.action === 'removed') });
+test('名字相似受保護名（Tao0456c%）直貼新群邀請（邀請頁確認新群）→ 15:56 裁定 2：與短網址同樣走 high-risk9 經確認五類例外（不走冒名路徑）；完全同名 Tao0456 另有 b4 永不踢', async () => {
+  const r = await go([msg('b5', { channelId: 'cH', senderId: 'pFakeTaoSim', senderName: 'Tao0456c%', text: NEW_TEXT }), msg('b5s', { channelId: 'cH', senderId: 'pFakeTaoSim2', senderName: 'Tao0456c%', text: NEW_SHORT })], { done: (s) => s.logs.some((x) => x.messageId === 'b5' && x.action === 'removed') && s.logs.some((x) => x.messageId === 'b5s' && x.action === 'removed') });
   assert.equal(removeOf(r, 'b5').length, 1); assert.equal(removeOf(r, 'b5s').length, 1, '直貼與短網址結果要一致');
   assert.ok(!kl(r, 'b5') && !kl(r, 'b5s'), '不走冒名五類踢');
 });
@@ -261,7 +261,7 @@ test('提醒口氣（「小心詐騙，不要加入這個新群」）貼邀請�
   const r = await go([msg('b9', { channelId: 'cH', ...HELPER, text: '小心詐騙！不要加入這個新群 https://line.me/ti/g2/FkNewGrpImp1127' })]);
   noKick(r);
 });
-test('上井型 warnOnly 群 → 不刪不踢', async () => {
+test('範例型 warnOnly 群 → 不刪不踢', async () => {
   const r = await go([msg('b10', { channelId: 'cW', ...NANA, text: NEW_TEXT })], { done: (s) => s.sends.some((f) => f.chatId === 'cW') });
   noKick(r); assert.equal(r.deletes.length, 0, JSON.stringify(r.deletes));
 });
@@ -289,8 +289,8 @@ test('deleteMessage=false → 不踢', async () => {
   const r = await go([msg('b16', { channelId: 'cH', ...NANA, text: NEW_TEXT })], { config: { deleteMessage: false } });
   noKick(r);
 });
-test('只是同名／相近名（Hao0321c%）貼一般連結 → 12:07 收窄：不刪不踢（9082e81 會刪）', async () => {
-  const r = await go([msg('b17', { channelId: 'cH', senderId: 'pFakeHaoSim2', senderName: 'Hao0321c%', text: '大家看這篇 https://news.example.test/n' })], { done: (s) => s.logs.some((x) => x.action === 'high-risk9-impersonation-hold' || x.action === 'none' ? x.messageId === 'b17' : false) });
+test('只是同名／相近名（Tao0456c%）貼一般連結 → 12:07 收窄：不刪不踢（9082e81 會刪）', async () => {
+  const r = await go([msg('b17', { channelId: 'cH', senderId: 'pFakeTaoSim2', senderName: 'Tao0456c%', text: '大家看這篇 https://news.example.test/n' })], { done: (s) => s.logs.some((x) => x.action === 'high-risk9-impersonation-hold' || x.action === 'none' ? x.messageId === 'b17' : false) });
   noKick(r); assert.equal(deleted(r, 'b17').length, 0);
   assert.ok(!r.logs.some((x) => x.messageId === 'b17' && /impersonation-deleted/.test(x.action)));
 });
@@ -325,27 +325,27 @@ test('線上 config 型（kickWithInvite:false）：一般群邀請（非搬家�
 });
 
 // ── E. 12:07／12:08 收窄：冒名＝暱稱寫管理員／小編等字樣 ＋ 搬家文（換群／新群／詐騙太多要搬到新地方）或連結確認是這類群 ──
-// config 基準（Grok Bot 12:09／12:12）：highRisk9.impersonationDelete:false；pa52e6d4…（星語）已加 protectedIds——測試裡的 STAR 故意「不在 protectedIds／白名單」，證明不靠保護名單也不刪。
+// config 基準（審查者 12:09／12:12）：highRisk9.impersonationDelete:false；pa52e6d4…（月語）已加 protectedIds——測試裡的 STAR 故意「不在 protectedIds／白名單」，證明不靠保護名單也不刪。
 const STAR_ID = 'pStarNotProtected';
-const STAR = { senderId: STAR_ID, senderName: '星語' };
+const STAR = { senderId: STAR_ID, senderName: '月語' };
 const AGNES = ['看看這個 https://agnes-ai.com/zh', '這個工具不錯 https://agnes-ai.com/pricing', '教學在這 https://agnes-ai.com/docs', '大家參考 https://www.agnes-ai.com/blog'];
-const STAR_CFG = { protectedNames: ['Hao0321', '星語'], highRisk9: { impersonationDelete: false } };
+const STAR_CFG = { protectedNames: ['Tao0456', '月語'], highRisk9: { impersonationDelete: false } };
 const none = (r, ids) => { noKick(r); for (const id of ids) assert.equal(deleted(r, id).length, 0, `${id} 不該被刪\n${JSON.stringify(r.logs.filter((x) => x.messageId === id).map((x) => x.action))}`); };
-test('11:51 型：同名（星語＝受保護名、不同 ID、不在保護名單）連貼 4 則 agnes-ai.com 一般網站 → 不刪不踢，也不連刪', async () => {
+test('11:51 型：同名（月語＝受保護名、不同 ID、不在保護名單）連貼 4 則 agnes-ai.com 一般網站 → 不刪不踢，也不連刪', async () => {
   const ids = ['e1', 'e2', 'e3', 'e4'];
   const r = await go(ids.map((id, i) => msg(id, { channelId: 'cH', ...STAR, text: AGNES[i] })), { config: STAR_CFG, done: (s) => ids.every((id) => s.logs.some((x) => x.messageId === id && x.action === 'link-read-normal')) });
   none(r, ids);
   assert.ok(!r.logs.some((x) => /impersonation-(deleted|invite-handled)/.test(x.action)), JSON.stringify(r.logs.map((x) => x.action)));
 });
-test('同名（星語）同一則 agnes 連結在一般只通知群 cN 也不動；開 impersonationDelete 預設值也一樣（收窄蓋過舊刪文）', async () => {
-  const r = await go([msg('e5', { channelId: 'cN', ...STAR, text: AGNES[0] })], { config: { protectedNames: ['Hao0321', '星語'] }, done: (s) => s.logs.some((x) => x.messageId === 'e5' && x.action === 'link-read-normal') });
+test('同名（月語）同一則 agnes 連結在一般只通知群 cN 也不動；開 impersonationDelete 預設值也一樣（收窄蓋過舊刪文）', async () => {
+  const r = await go([msg('e5', { channelId: 'cN', ...STAR, text: AGNES[0] })], { config: { protectedNames: ['Tao0456', '月語'] }, done: (s) => s.logs.some((x) => x.messageId === 'e5' && x.action === 'link-read-normal') });
   none(r, ['e5']);
 });
-test('「ｼ星語」（暱稱沒寫管理員／小編）貼 agnes 連結 → 不動', async () => {
-  const r = await go([msg('e6', { channelId: 'cH', senderId: 'pStarFake', senderName: 'ｼ星語', text: AGNES[0] })], { config: STAR_CFG, done: (s) => s.logs.some((x) => x.messageId === 'e6' && x.action === 'link-read-normal') });
+test('「ｼ月語」（暱稱沒寫管理員／小編）貼 agnes 連結 → 不動', async () => {
+  const r = await go([msg('e6', { channelId: 'cH', senderId: 'pStarFake', senderName: 'ｼ月語', text: AGNES[0] })], { config: STAR_CFG, done: (s) => s.logs.some((x) => x.messageId === 'e6' && x.action === 'link-read-normal') });
   none(r, ['e6']);
 });
-test('e7 同名（星語，暱稱沒寫管理員／小編）貼新群邀請（五類經確認）→ 不走冒名刪踢；舊 forged-name-delete 依「邀請確認五類」只刪、不踢', async () => {
+test('e7 同名（月語，暱稱沒寫管理員／小編）貼新群邀請（五類經確認）→ 不走冒名刪踢；舊 forged-name-delete 依「邀請確認五類」只刪、不踢', async () => {
   const r = await go([msg('e7', { channelId: 'cH', ...STAR, text: NEW_TEXT })], { config: STAR_CFG, done: (s) => s.logs.some((x) => x.messageId === 'e7' && x.action === 'forged-name-narrow-qualified') && deleted(s, 'e7').length > 0 });
   noKick(r);
   assert.ok(!kl(r, 'e7'));
@@ -386,8 +386,8 @@ test('暱稱「管理員」＋短網址展開成新群邀請（五類確認，07
   const r = await go([msg('e15', { channelId: 'cH', ...PUFF, text: NEW_SHORT })], { config: STAR_CFG, done: (s) => s.logs.some((x) => x.action === 'removed' && x.messageId === 'e15') });
   assertKicked(r, 'e15', 'cH', ['新群']);
 });
-test('收窄開關 highRisk9.impersonationNarrowScope=false → 回 9e3b292：同名（星語）貼一般連結照舊被刪（impersonationDelete 預設開時）', async () => {
-  const r = await go([msg('e16', { channelId: 'cH', ...STAR, text: AGNES[0] })], { config: { protectedNames: ['Hao0321', '星語'], highRisk9: { impersonationNarrowScope: false } }, done: (s) => s.logs.some((x) => x.action === 'high-risk9-impersonation-deleted' && x.messageId === 'e16') });
+test('收窄開關 highRisk9.impersonationNarrowScope=false → 回 9e3b292：同名（月語）貼一般連結照舊被刪（impersonationDelete 預設開時）', async () => {
+  const r = await go([msg('e16', { channelId: 'cH', ...STAR, text: AGNES[0] })], { config: { protectedNames: ['Tao0456', '月語'], highRisk9: { impersonationNarrowScope: false } }, done: (s) => s.logs.some((x) => x.action === 'high-risk9-impersonation-deleted' && x.messageId === 'e16') });
   noKick(r); assert.equal(deleted(r, 'e16').length, 1);
 });
 test('真管理員（同 ID、senderRole）暱稱「管理員」貼搬家文 → 不刪不踢（收窄版）', async () => {
@@ -395,33 +395,33 @@ test('真管理員（同 ID、senderRole）暱稱「管理員」貼搬家文 →
   none(r, ['e17']);
 });
 
-// ── F. Grok Bot 13:35：舊 forged-name-delete 也套收窄（同名／相近名／偽造名本身不觸發刪文與連刪）──
-test('i2 型：零寬字元偽造 Hao 名貼一般群邀請（攝影同好會）→ 不刪不踢、記 forged-name-narrow-skip', async () => {
-  const r = await go([msg('f1', { channelId: 'cH', senderId: 'pFakeHaoZw', senderName: 'Ha\u200bo0321', text: 'https://line.me/ti/g2/FkTechGrp1126' })], { done: (s) => s.logs.some((x) => x.messageId === 'f1' && x.action === 'forged-name-narrow-skip') });
+// ── F. 審查者 13:35：舊 forged-name-delete 也套收窄（同名／相近名／偽造名本身不觸發刪文與連刪）──
+test('i2 型：零寬字元偽造 Tao 名貼一般群邀請（攝影同好會）→ 不刪不踢、記 forged-name-narrow-skip', async () => {
+  const r = await go([msg('f1', { channelId: 'cH', senderId: 'pFakeTaoZw', senderName: 'Ta\u200bo0456', text: 'https://line.me/ti/g2/FkTechGrp1126' })], { done: (s) => s.logs.some((x) => x.messageId === 'f1' && x.action === 'forged-name-narrow-skip') });
   none(r, ['f1']);
 });
-test('偽造 Hao 名貼短網址、展開是一般群 → 不刪不踢', async () => {
-  const r = await go([msg('f2', { channelId: 'cH', senderId: 'pFakeHaoZw2', senderName: 'Ha\u200bo0321', text: '看看 https://urlvanish.com/PufTech' })], { done: (s) => s.logs.some((x) => x.messageId === 'f2' && x.action === 'forged-name-narrow-skip') });
+test('偽造 Tao 名貼短網址、展開是一般群 → 不刪不踢', async () => {
+  const r = await go([msg('f2', { channelId: 'cH', senderId: 'pFakeTaoZw2', senderName: 'Ta\u200bo0456', text: '看看 https://urlvanish.com/PufTech' })], { done: (s) => s.logs.some((x) => x.messageId === 'f2' && x.action === 'forged-name-narrow-skip') });
   none(r, ['f2']);
 });
-test('偽造 Hao 名第一則新群邀請（五類確認）被刪；同帳號 5 分鐘後再貼一般群短網址 → forged-name 後續不連刪、不踢', async () => {
+test('偽造 Tao 名第一則新群邀請（五類確認）被刪；同帳號 5 分鐘後再貼一般群短網址 → forged-name 後續不連刪、不踢', async () => {
   const r = await go([
-    msg('f3', { channelId: 'cH', senderId: 'pFakeHaoZw3', senderName: 'Ha\u200bo0321', text: NEW_TEXT }),
-    msg('f4', { channelId: 'cH', senderId: 'pFakeHaoZw3', senderName: 'Ha\u200bo0321', text: '再看 https://urlvanish.com/PufTech', createdAt: Date.now() + 5 * 60_000 }),
+    msg('f3', { channelId: 'cH', senderId: 'pFakeTaoZw3', senderName: 'Ta\u200bo0456', text: NEW_TEXT }),
+    msg('f4', { channelId: 'cH', senderId: 'pFakeTaoZw3', senderName: 'Ta\u200bo0456', text: '再看 https://urlvanish.com/PufTech', createdAt: Date.now() + 5 * 60_000 }),
   ], { config: DELETE_ONLY, done: (s) => deleted(s, 'f3').length > 0 && s.logs.some((x) => x.messageId === 'f4' && x.action === 'forged-name-narrow-skip') });
   noKick(r); assert.equal(deleted(r, 'f3').length, 1); assert.equal(deleted(r, 'f4').length, 0, JSON.stringify(r.logs.filter((x) => x.messageId === 'f4').map((x) => x.action)));
 });
-test('相近名（Hao0321c%）貼新群邀請 → 不走冒名踢（暱稱沒寫管理員）；是否踢由 high-risk9 一般路徑決定（b5）', async () => {
-  const r = await go([msg('f5', { channelId: 'cH', senderId: 'pFakeHaoSim5', senderName: 'Hao0321c%', text: NEW_TEXT })], { done: (s) => s.logs.some((x) => x.messageId === 'f5' && x.action === 'removed') });
+test('相近名（Tao0456c%）貼新群邀請 → 不走冒名踢（暱稱沒寫管理員）；是否踢由 high-risk9 一般路徑決定（b5）', async () => {
+  const r = await go([msg('f5', { channelId: 'cH', senderId: 'pFakeTaoSim5', senderName: 'Tao0456c%', text: NEW_TEXT })], { done: (s) => s.logs.some((x) => x.messageId === 'f5' && x.action === 'removed') });
   assert.ok(!kl(r, 'f5'));
   assert.ok(!r.logs.some((x) => x.messageId === 'f5' && x.action === 'impersonation-invite-handled'));
 });
-test('收窄開關 false → forged-name-delete 回 9e3b292：偽造 Hao 名貼一般群邀請照舊刪', async () => {
-  const r = await go([msg('f6', { channelId: 'cH', senderId: 'pFakeHaoZw6', senderName: 'Ha\u200bo0321', text: 'https://line.me/ti/g2/FkTechGrp1126' })], { config: { highRisk9: { impersonationNarrowScope: false } }, done: (s) => deleted(s, 'f6').length > 0 });
+test('收窄開關 false → forged-name-delete 回 9e3b292：偽造 Tao 名貼一般群邀請照舊刪', async () => {
+  const r = await go([msg('f6', { channelId: 'cH', senderId: 'pFakeTaoZw6', senderName: 'Ta\u200bo0456', text: 'https://line.me/ti/g2/FkTechGrp1126' })], { config: { highRisk9: { impersonationNarrowScope: false } }, done: (s) => deleted(s, 'f6').length > 0 });
   noKick(r); assert.equal(deleted(r, 'f6').length, 1);
 });
 
-// ── G. Grok Bot 14:31：暱稱字樣只認管理員／小編；同名貼一般連結即使 Meta 判 SCAM 也不發疑似冒名通知 ──
+// ── G. 審查者 14:31：暱稱字樣只認管理員／小編；同名貼一般連結即使 Meta 判 SCAM 也不發疑似冒名通知 ──
 const MOVE_NOLINK = '因為詐騙太多，群組要移到新的地方，請大家盡快過來';
 const quiet = (r, ids) => {
   none(r, ids);
@@ -429,7 +429,7 @@ const quiet = (r, ids) => {
   const bad = r.logs.filter((x) => ids.includes(x.messageId) && /^(impersonation-suspect|impersonation-flag|fake-admin-notify|notified|high-risk9-impersonation$|high-risk9-impersonation-deleted|impersonation-invite-handled|removed)$/.test(x.action));
   assert.equal(bad.length, 0, JSON.stringify(bad.map((x) => ({ action: x.action, messageId: x.messageId }))));
 };
-test('星語貼 agnes-ai.com（同名、Meta 覆核預設 SCAM）→ 不刪不踢不通知', async () => {
+test('月語貼 agnes-ai.com（同名、Meta 覆核預設 SCAM）→ 不刪不踢不通知', async () => {
   const r = await go([msg('g1', { channelId: 'cH', ...STAR, text: AGNES[0] })], { config: STAR_CFG, reviewAnswer: 'SCAM\n測試覆核', done: (s) => s.logs.some((x) => x.messageId === 'g1' && (x.action === 'link-read-normal' || x.action === 'impersonation-narrow-skip')) });
   quiet(r, ['g1']);
 });
@@ -442,12 +442,12 @@ test('暱稱寫「客服」的人貼搬家文（無五類邀請）→ 不刪不�
   quiet(r, ['g3']);
 });
 
-// ── H. Grok Bot 15:56 裁定 2：一般暱稱「直貼」line.me 邀請，讀邀請頁群名確認五類 → 比照短網址展開，Hao 群 cH、只通知群 cN 也刪＋踢；上井 cW 直貼、短網址都不刪不踢。
+// ── H. 審查者 15:56 裁定 2：一般暱稱「直貼」line.me 邀請，讀邀請頁群名確認五類 → 比照短網址展開，Tao 群 cH、只通知群 cN 也刪＋踢；範例 cW 直貼、短網址都不刪不踢。
 // 94630dc 基準（15:34 box 差異測試）：直貼 cH／cN 刪不踢、短網址 cH／cN 刪＋踢、cW 都不動。本包只改直貼：cH／cN 變刪＋踢（開關 highRisk9.directInviteFiveCategoryKick，預設開）。
 // 冒名邀請路徑（impersonation-invite-five-category-kick，只認管理員／小編）一律不觸發。
 const H_EXPECT = { 'cH:direct': 1, 'cN:direct': 1, 'cW:direct': 0, 'cH:short': 1, 'cN:short': 1, 'cW:short': 0 };
 const hDone = (id) => (s) => s.logs.some((x) => x.messageId === id && /^(high-risk9-(confirmed-override|deleted|notice|flag)|foreign-invite-(deleted|delete-skipped)|removed)/.test(x.action));
-for (const [cid, label] of [['cH', 'Hao 禁踢群'], ['cN', '只通知群'], ['cW', '上井 warnOnly 群']]) {
+for (const [cid, label] of [['cH', 'Tao 禁踢群'], ['cN', '只通知群'], ['cW', '範例 warnOnly 群']]) {
   for (const kind of ['direct', 'short']) {
     test(`H 一般暱稱貼五類新群邀請（${kind === 'short' ? '短網址' : '直貼'}，${label} ${cid}）→ 直貼與短網址同樣：${H_EXPECT[`${cid}:${kind}`] ? '刪＋踢' : '不刪不踢'}，不走冒名踢`, async () => {
       const id = `h-${cid}-${kind}`;
@@ -461,7 +461,7 @@ for (const [cid, label] of [['cH', 'Hao 禁踢群'], ['cN', '只通知群'], ['c
     });
   }
 }
-test('H 直貼＝短網址：Hao 群 cH 兩種貼法踢人數一致（各 1 次）', async () => {
+test('H 直貼＝短網址：Tao 群 cH 兩種貼法踢人數一致（各 1 次）', async () => {
   const r = await go([msg('hs-d', { channelId: 'cH', senderId: 'pOrdA', senderName: '王小明', text: NEW_TEXT }), msg('hs-s', { channelId: 'cH', senderId: 'pOrdB', senderName: '李小華', text: NEW_SHORT })], { done: (s) => hDone('hs-d')(s) && hDone('hs-s')(s) && s.logs.filter((x) => x.action === 'removed').length >= 2 });
   assert.equal(removeOf(r, 'hs-d').length, 1); assert.equal(removeOf(r, 'hs-s').length, 1);
 });
@@ -478,7 +478,7 @@ test('H 直貼邀請讀不到（邀請頁抓取失敗）→ 不踢（維持原�
 });
 test('H 直貼邀請是一般群（邀請頁「手機攝影同好會」、文字沒有新群／換群）→ 不刪不踢（通知照舊）', async () => {
   const r = await go([msg('h-ok', { channelId: 'cH', senderId: 'pOrdO', senderName: '王小明', text: '歡迎加入我們的攝影同好會 https://line.me/ti/g2/FkTechGrp1126' })], { done: (s) => s.logs.some((x) => x.messageId === 'h-ok' && x.action === 'high-risk9-nonscam-invite-skip') || s.logs.some((x) => x.messageId === 'h-ok' && x.action === 'high-risk9-invite-read') });
-  // 士軒 11/27 09:01「不符合詐騙特徵的群組不踢不刪文」：通知照舊（94630dc 既有 foreign-invite-flag＋notified，本包沒改），只驗不刪不踢。
+  // 維護者 11/27 09:01「不符合詐騙特徵的群組不踢不刪文」：通知照舊（94630dc 既有 foreign-invite-flag＋notified，本包沒改），只驗不刪不踢。
   noKick(r); assert.equal(deleted(r, 'h-ok').length, 0); assert.ok(!kl(r, 'h-ok'));
   assert.ok(!r.logs.some((x) => x.messageId === 'h-ok' && /^(high-risk9-direct-invite-read|high-risk9-confirmed-override|removed)$/.test(x.action)));
 });
@@ -493,7 +493,7 @@ test('H 開關 highRisk9.directInviteFiveCategoryKick=false → 回 94630dc：�
 });
 test('H 直貼五類：白名單、受保護 ID、真管理員、kill switch、learnOnly、excludeChats 一樣不踢', async () => {
   const mk = (id, c, f = {}) => msg(id, { channelId: c, senderId: 'pOrdZ' + id, senderName: '王小明', text: NEW_TEXT, ...f });
-  const r = await go([mk('hz1', 'cH', { senderId: 'pWhite' }), mk('hz2', 'cH', { senderId: 'pHaoReal' }), mk('hz3', 'cH', { senderId: 'pAdm', senderRole: 'admin' }), mk('hz4', 'cL'), mk('hz5', 'cX')]);
+  const r = await go([mk('hz1', 'cH', { senderId: 'pWhite' }), mk('hz2', 'cH', { senderId: 'pTaoReal' }), mk('hz3', 'cH', { senderId: 'pAdm', senderRole: 'admin' }), mk('hz4', 'cL'), mk('hz5', 'cX')]);
   noKick(r);
 });
 test('H kill switch：直貼五類不踢不刪', async () => {
@@ -510,7 +510,7 @@ test('小幫手貼五類新群邀請（直貼，cH）→ 仍刪＋踢，走五�
   assert.ok(!r.logs.some((x) => x.messageId === 'hp1' && /^impersonation-invite-/.test(x.action)), JSON.stringify(r.logs.filter((x) => x.messageId === 'hp1').map((x) => x.action)));
 });
 test('小幫手貼五類新群邀請（短網址，cN）→ 仍刪＋踢，走五類路徑', async () => {
-  const r = await go([msg('hp2', { channelId: 'cN', senderId: 'pFakeHelper2', senderName: '小幫手- Puff', text: NEW_SHORT })], { done: hDone('hp2') });
+  const r = await go([msg('hp2', { channelId: 'cN', senderId: 'pFakeHelper2', senderName: '小幫手- Cake', text: NEW_SHORT })], { done: hDone('hp2') });
   assert.equal(removeOf(r, 'hp2').length, 1); assert.ok(!kl(r, 'hp2'));
   assert.ok(r.logs.some((x) => x.messageId === 'hp2' && x.action === 'high-risk9-confirmed-override'));
 });
@@ -518,7 +518,7 @@ test('客服貼五類新群邀請（直貼，cH）→ 仍刪＋踢，走五類�
   const r = await go([msg('hp3', { channelId: 'cH', senderId: 'pFakeCs', senderName: '客服 小美', text: NEW_TEXT })], { done: hDone('hp3') });
   assert.equal(removeOf(r, 'hp3').length, 1); assert.ok(!kl(r, 'hp3'));
 });
-test('小幫手貼五類新群邀請（直貼，上井 cW）→ 不刪不踢（上井維持現狀）', async () => {
+test('小幫手貼五類新群邀請（直貼，範例 cW）→ 不刪不踢（範例維持現狀）', async () => {
   const r = await go([msg('hp4', { channelId: 'cW', ...HELPER, text: NEW_TEXT })], { done: (s) => s.logs.some((x) => x.messageId === 'hp4' && x.action === 'notified') });
   noKick(r); assert.equal(deleted(r, 'hp4').length, 0);
 });
@@ -533,10 +533,10 @@ test('管理員貼同樣的五類新群邀請 → 仍走冒名五類踢（認得
   assert.ok(names.some((_, i) => kl(r, `hq${i}`)), '至少部分走冒名五類路徑');
 });
 
-// ── Grok Bot 11/29 10:43（依士軒 11/27 12:07）：冒名暱稱字樣只認「管理員」「小編」，收窄開關關掉也一樣；只收窄冒名判斷，不動其他刪／踢／計分路徑。
+// ── 審查者 11/29 10:43（依維護者 11/27 12:07）：冒名暱稱字樣只認「管理員」「小編」，收窄開關關掉也一樣；只收窄冒名判斷，不動其他刪／踢／計分路徑。
 const IMP_ACTION = /^(impersonation-invite-|high-risk9-impersonation|fake-admin)/;
 const impLogs = (r, id) => r.logs.filter((x) => x.messageId === id && IMP_ACTION.test(x.action)).map((x) => x.action);
-for (const [label, who] of [['小幫手', HELPER], ['客服', { senderId: 'pFakeCsOff', senderName: '客服 小美' }], ['官方', { senderId: 'pFakeOfficialOff', senderName: '官方 娜娜' }], ['群主', { senderId: 'pFakeOwnerOff', senderName: '群主- 阿明' }]]) {
+for (const [label, who] of [['小幫手', HELPER], ['客服', { senderId: 'pFakeCsOff', senderName: '客服 小美' }], ['官方', { senderId: 'pFakeOfficialOff', senderName: '官方 美美' }], ['群主', { senderId: 'pFakeOwnerOff', senderName: '群主- 阿明' }]]) {
   test(`收窄關閉（impersonationNarrowScope=false）：暱稱「${label}」＋換群搬家文 → 不判冒名（沒有任何冒名紀錄）`, async () => {
     const id = `nz-${who.senderId}`;
     const r = await go([msg(id, { channelId: 'cH', ...who, text: NEW_TEXT })], { config: { highRisk9: { impersonationNarrowScope: false } }, done: (s) => s.logs.some((x) => x.messageId === id && /^(removed|notified|high-risk9-confirmed-override|deleted)$/.test(x.action)) });

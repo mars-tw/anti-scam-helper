@@ -1,3 +1,4 @@
+import { allow, allowRegex } from "./allowlists.mjs";
 import { isPlainAntiScamBotAlert, containsNameToken, looksLike, differentFamilies, strongFirstLayer } from "./policy.mjs";
 import { FRIEND_ADD, GROUP_INVITE } from "./kick-scope.mjs";
 import { BANDAN_LINE_OA, hasBandanLure, hasLineOaForm, isBandanLineOa as isBandanLineOaMatch } from "./line-oa-bandan.mjs";
@@ -7,7 +8,7 @@ export const CROSS_INVITE = "同群組邀請跨群出現";
 export const MINER_KICKABLE = new Set([CROSS_INVITE, "冒充負責人問帳戶／指定匯款", "同群多個帳號頭像相同", "同群多個帳號暱稱相同且像真管理員"]);
 /**
  * 踢人群刪踢判斷：沿用 decideChatKick 規則。第一層是 Claude 或官方 GPT 判 SCAM：覆核 SCAM／空／逾時→踢，OK／UNSURE→通知；
- * 12/4（士軒「修好能自動切換就好」）第一層落到 Grok／Meta：覆核由不同家族模型明確判 SCAM 才踢，否則通知。
+ * 12/4（維護者「修好能自動切換就好」）第一層落到 Grok／Meta：覆核由不同家族模型明確判 SCAM 才踢，否則通知。
  */
 export function minerAction({ perChatKick, reasons = [], verdict, model, review, reviewModel, protectedMember }) {
   if (!perChatKick || protectedMember || !reasons.some((r) => MINER_KICKABLE.has(r))) return "notice";
@@ -45,7 +46,8 @@ export const FAKE_LOGISTICS_URL = "多層子網域仿物流／超商品牌網址
 export const FAKE_LOGISTICS_VERIFY = "仿物流網址＋實名認證／解凍";
 const OA_LINK_ID = /line\.me\/(?:R\/)?ti\/p\/(?:@|%40)([\w.-]+)/gi;
 // 交易所官方 LINE 帳號（ID 完全相同才算；@binance_vip 這類不算）。
-const EXCHANGE_OA_IDS = new Set(["binance", "bybit", "okx", "pionex"]);
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+const EXCHANGE_OA_IDS = new Set(allow("exchangeOaIds").map((id) => String(id).toLowerCase()));
 // 物流／超商品牌字樣（出現在網域的某一段，段落完全相同或以 - 分隔）。
 const LOGI_BRAND = /^(?:[\w]+-)*(?:t-?cat|blackcat|kuroneko|takkyubin|7-?11|7-?eleven|seven-?eleven|ibon|myship(?:711)?|famiport|famimart|hct|kerrytj)(?:-[\w]+)*$/i;
 // 官方網域：網域尾端精確比對（host === d 或 host 以 ".d" 結尾）。
@@ -97,16 +99,16 @@ export const NOTIFY_RULES = [
   { name: CODE_COUPON, score: 4, direct: true, match: (t, ctx = {}) => !ctx.protectedSender && !ANTI_SCAM_WARNING.test(t) && SEND_CODE.test(t) && COUPON.test(t) && !(VOTE.test(t) && ASK_CODE.test(t)) },
   // 10/26 自動反思：「代償高利小額、整合週轉…留個訊息 賴:數字-數字（去掉-）」借貸詐騙，規則 0 分、兩個模型都判詐卻只記錄。只通知，不進踢人分數，不在 MINER_KICKABLE。
   // 要「代償／債務整合／小額借款」字眼＋私下聯絡。寫出具體聯絡方式（LINE ID、電話、去掉-拆字、連結）時，夾防詐字眼也照算（防繞過）；
-  // 只有「私訊／加我」這種沒具體聯絡方式的，防詐提醒語氣與「這是詐騙嗎」不算。第一層與覆核都判 OK 不算；提到派網沒附連結不算。
+  // 只有「私訊／加我」這種沒具體聯絡方式的，防詐提醒語氣與「這是詐騙嗎」不算。第一層與覆核都判 OK 不算；提到Pionex沒附連結不算。
   // 10/29：收錄「貸款廣告」話術（1-10萬線上申請、N萬分M期、免碰面、名額有限、有工作即可＋手機／人名／可加好友）。加好友本身不計分，須與貸款話術同現；仍只通知／計分，不刪不踢。
   { name: LOAN_LURE, score: 4, direct: true, match: (t, ctx = {}) => {
     const c = String(t).normalize("NFKC").replace(SPACES, "");
     if (ctx.protectedSender || !LOAN_RE.test(c) || (ctx.verdict === "OK" && ctx.review === "OK")) return false;
-    if (/派網|pionex/i.test(c) && !hasLinkOrInvite(c) && !LOAN_CONCRETE.test(c)) return false;
+    if (TRADE_TALK_BRAND.test(c) && !hasLinkOrInvite(c) && !LOAN_CONCRETE.test(c)) return false;
     if (LOAN_CONCRETE.test(c)) return true;
     return LOAN_SOFT.test(c) && !ANTI_SCAM_WARNING.test(c) && !ASK_IF_SCAM.test(c) && !WARN_EXTRA.test(c);
   } },
-  // 士軒 11/4：帶單老師 LINE@／官方帳號引流。規則層列名＋通知；刪文由 guard handleBandanLineOa（永不踢）。
+  // 維護者 11/4：帶單老師 LINE@／官方帳號引流。規則層列名＋通知；刪文由 guard handleBandanLineOa（永不踢）。
   { name: BANDAN_LINE_OA, score: 4, direct: true, match: (t, ctx = {}) => {
     if (ctx.protectedSender || (ctx.verdict === "OK" && ctx.review === "OK")) return false;
     return isBandanLineOaMatch(t);
@@ -140,7 +142,7 @@ export const NOTIFY_RULES = [
     const sexy = SEXY.test(c);
     const fee = SEX_FEE.test(c) || (/保證金/.test(c) && sexy);
     if (!fee) return false;
-    if (/派網|pionex/i.test(c) && !hasLinkOrInvite(c) && !sexy) return false;
+    if (TRADE_TALK_BRAND.test(c) && !hasLinkOrInvite(c) && !sexy) return false;
     return sexy || SEX_CONTACT.test(c);
   } },
   // 11/5 情資 a) 潛力股／飆股名單＋直接貼 LINE 官方帳號連結。交易所官方帳號、單純聊股票、商家促銷用語單獨都不算。
@@ -250,7 +252,10 @@ const MOVE_GROUP = /(?:機器人|廣告|外掛).{0,6}(?:洗版|洗頻|刷屏)|�
 function hasLinkOrInvite(t) { return INVITE_RE.test(t) || (String(t).match(URL_RE) ?? []).length > 0; }
 const VOTE = /投票|票選|比賽|幫.{0,4}投(?:票|一票|一下|給)|拉票/;
 const ASK_CODE = /(?:輸入|填(?:寫|入)?|提供|傳|給|回覆|告訴).{0,8}(?:認證碼|驗證碼|手機號碼|手機號|門號|簡訊碼)|(?:認證碼|驗證碼|簡訊碼).{0,6}(?:給我|傳給|回傳|截圖|告訴)/;
-const OFFICIAL_HOST = /(?:^|\.)(?:gov\.tw|edu\.tw|line\.me|google\.com|forms\.gle)$/i;
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+const TRADE_TALK_BRAND = allowRegex("tradeTalkBrands");
+const EXEMPT_HOSTS = ["line.me", ...allow("offsiteExemptHosts")];
+const OFFICIAL_HOST = { test: (host) => EXEMPT_HOSTS.some((d) => String(host ?? "").toLowerCase() === d || String(host ?? "").toLowerCase().endsWith(`.${d}`)) };
 function hostOf(u) { return (String(u).replace(/^https?:\/\//i, "").split(/[/?#]/)[0] || "").toLowerCase(); }
 
 /** 通知文字的補充教學（只加說明，不改處置）。 */
@@ -300,7 +305,9 @@ export function directNotifyNames(text, ctx = {}) {
   return NOTIFY_RULES.filter((rule) => rule.direct && (rule.match ? rule.match(t, ctx) : rule.pattern.test(t))).map((rule) => rule.name);
 }
 
-const KNOWLEDGE = /(?:^|\.)(?:github\.com|gitlab\.com|youtube\.com|youtu\.be|medium\.com|wikipedia\.org|notion\.site|docs\.[a-z0-9-]+\.[a-z]+|readthedocs\.io|stackoverflow\.com|arxiv\.org|hackmd\.io|vocus\.cc|substack\.com|dev\.to|npmjs\.com|huggingface\.co)$/i;
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+const KNOWLEDGE_HOSTS = allow("knowledgeSites");
+const KNOWLEDGE = { test: (host) => KNOWLEDGE_HOSTS.some((d) => host === d || host.endsWith(`.${d}`)) };
 const SHOP_HOST = /(?:^|\.)(?:shopee\.|momoshop\.|pchome\.|ruten\.|amazon\.|taobao\.|tmall\.|shopline\.|cyberbiz\.|91app\.|easystore\.)|shop|store|mall/i;
 /** 網址類型：短網址／知識／購物／群組邀請／其他。 */
 export function urlKind(url, { shorteners = [], shopping = false } = {}) {
@@ -328,7 +335,7 @@ export function imageNotify(verdict, reason) {
   const names = [];
   if (verdict === "SCAM") names.push("圖片判詐騙");
   if (/老師|直播|帶單|帶大家|跟單/.test(r) && hasUrl) names.push("老師直播／帶單獲利圖＋網址水印");
-  // 士軒 11/4：看圖理由同時有帶單語意＋LINE 官方帳號／OA／lin.ee／@帳號 → 帶單老師 LINE@（只通知名；刪文由 guard 主路徑／combo 處理）。
+  // 維護者 11/4：看圖理由同時有帶單語意＋LINE 官方帳號／OA／lin.ee／@帳號 → 帶單老師 LINE@（只通知名；刪文由 guard 主路徑／combo 處理）。
   if (hasBandanLure(r) && (hasLineOaForm(r) || /LINE\s*官方|官方帳號|lin\.ee|page\.line\.me|加\s*@|好友\s*QR/i.test(r))) {
     names.push(BANDAN_LINE_OA);
   }
@@ -356,10 +363,11 @@ export function imageNotify(verdict, reason) {
 }
 
 const SOCIAL_STATS_RE = /貼文|創作者|粉專|粉絲專頁|頻道|觀看|瀏覽|觸及|互動數|追蹤者|主控板|後台數據|洞察報告|insights/i;
-const TRADE_WORDS_RE = /交易|合約|K\s*線|持倉|倉位|盈虧|損益|USDT|BTC|ETH|幣|股票|股價|投資|帶單|跟單|當沖|報酬率|槓桿|做多|做空|入金|出金|網格|派網|交易所/i;
+const TRADE_WORDS_RE = /交易|合約|K\s*線|持倉|倉位|盈虧|損益|USDT|BTC|ETH|幣|股票|股價|投資|帶單|跟單|當沖|報酬率|槓桿|做多|做空|入金|出金|網格|交易所/i;
 // 11/23 自動反思：獲利截圖後「只貼主流知識／影音平台連結」不算接著貼網址（10/22：AI 與一般知識連結放行）。
-// 刻意不用 KNOWLEDGE 的 docs.* 寬鬆寫法，只列平台主網域；子網域仿冒（github.com.evil.tld）照算。
-const PROFIT_FOLLOW_SAFE_HOSTS = ["github.com", "gitlab.com", "youtube.com", "youtu.be", "wikipedia.org", "arxiv.org", "huggingface.co", "stackoverflow.com", "npmjs.com"];
+// 只列平台主網域；子網域仿冒（github.com.evil.tld）照算。
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+const PROFIT_FOLLOW_SAFE_HOSTS = allow("profitSafeHosts");
 const profitFollowSafe = (u) => {
   const host = (String(u).replace(/^https?:\/\//i, "").split(/[/?#:]/)[0] || "").toLowerCase().replace(/\.$/, "");
   return PROFIT_FOLLOW_SAFE_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
@@ -551,11 +559,10 @@ export function fakeNoticeModelsOk({ forced, names = [], link, verdict, review }
 }
 
 // ── 主流影音／社群網址：本身不能當詐騙依據 ─────────────────────────────
-export const MAINSTREAM_MEDIA_DOMAINS = ["youtube.com", "youtu.be", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "vimeo.com", "bilibili.com", "b23.tv", "twitch.tv", "tiktok.com", "instagram.com", "facebook.com", "fb.watch", "threads.net", "threads.com", "x.com", "twitter.com", "reddit.com", "podcasts.apple.com", "open.spotify.com",
-  // 主流交易所與看盤工具：網址本身不是詐騙依據（邀請碼、帶單、私訊等仍由規則計分）。
-  "tradingview.com", "pionex.com", "pionexapp.com", "binance.com", "okx.com", "bybit.com", "bitget.com", "coinmarketcap.com", "coingecko.com", "max.maicoin.com", "bitopro.com", "investing.com", "cnyes.com"];
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const MAINSTREAM_MEDIA_DOMAINS = allow("mediaDomains");
 // 加上平台官方短網址與主流內容網站（新聞、論壇、電商、交易所）。帶路徑的項目（goo.gl/maps）只比主機。
-const ALL_MEDIA = [...new Set([...MAINSTREAM_MEDIA_DOMAINS, ...MAINSTREAM_CONTENT_DOMAINS, ...PLATFORM_SHORTENERS.filter((d) => !d.includes("/"))])];
+const ALL_MEDIA = [...new Set([...MAINSTREAM_MEDIA_DOMAINS, ...MAINSTREAM_CONTENT_DOMAINS, ...(MAINSTREAM_MEDIA_DOMAINS.length ? PLATFORM_SHORTENERS.filter((d) => !d.includes("/")) : [])])];
 const MEDIA_HOST = (host) => ALL_MEDIA.some((d) => host === d || host.endsWith(`.${d}`));
 /** 主機名稱是主流影音／社群網站（含子網域，例如 m.youtube.com）。仿冒網域（youtube.com.evil.xyz、fakeyoutube.com）不算。 */
 export function isMainstreamMediaHost(host) {
@@ -572,7 +579,7 @@ export function zeroScoreShouldNotify(names = []) {
 }
 
 // ── 10/25 情資（只通知，絕不進 rules.mjs 踢人計分、不在 MINER_KICKABLE）─────────────
-// 共同排除：白名單／真管理員（protectedSender）、防詐提醒語氣（含「這是詐騙嗎」）、提到派網但沒附連結。
+// 共同排除：白名單／真管理員（protectedSender）、防詐提醒語氣（含「這是詐騙嗎」）、提到Pionex但沒附連結。
 // YouTube 與主流平台官方短網址不算短網址／非官方網域。
 export const INTEL_MOVE3 = "換群三段式（舊群刪除＋加新群＋連結）";
 export const INTEL_SUBSHORT = "短網址前加子網域＋短代碼";
@@ -596,7 +603,7 @@ export function intelNotify1025(text, { protectedSender = false, shorteners = RU
   const urls = urlsOf(raw.normalize("NFKC"));
   const invite = INVITE_RE.test(t);
   if (ANTI_SCAM_WARNING.test(t) || ASK_IF_SCAM.test(t) || WARN_EXTRA.test(t)) return [];
-  if (/派網|pionex/i.test(t) && !urls.length && !invite) return [];
+  if (TRADE_TALK_BRAND.test(t) && !urls.length && !invite) return [];
   const hosts = urls.map(hostOf).map((h) => h.split(":")[0]);
   const names = [];
   const shortUrl = hosts.some((h) => isShortHost(h, shorteners));

@@ -1,4 +1,4 @@
-// 士軒 11/26 20:32（Grok Bot 轉述）「你沒有進去連結辨識是不是引流群組投資詐騙。你不要亂標註連結」回歸測試。
+// 維護者 11/26 20:32（審查者 轉述）「你沒有進去連結辨識是不是引流群組投資詐騙。你不要亂標註連結」回歸測試。
 // 全假資料（假 ID、假網域 .example.test、假邀請碼）、loopback 假 LINE／LLM、mock 展開＋假 curl，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -123,12 +123,12 @@ async function runGuard(opts = {}) {
 // cA＝踢人群（groupPolicies kickMode=kick）；cB＝只通知群（全域 notify，且本帳號沒刪除權限 noDeleteChats）；cM＝mention 關閉（也沒刪除權限）；
 // cW＝warnOnly；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cW', 'cL', 'cX', 'cM'];
-const HAO = { senderId: 'pHaoReal', senderName: 'Hao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeHaoPic1126' };
+const TAO = { senderId: 'pTaoReal', senderName: 'Tao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeTaoPic1126' };
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
   shortUrlLineOa: { kickChats: ['cA'] },
-  protectedNames: ['Hao'],
-  protectedIds: [{ name: 'Hao', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao'],
+  protectedIds: [{ name: 'Tao', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cM: { mention: false } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB', 'cM'] },
@@ -161,7 +161,7 @@ function assertKickOrder(r, id, category) {
   const note = idx(r, (f) => f.type === 'message:send' && f.chatId === 'cA' && String(f.text).includes(shown(category)) && /已將發訊者移出群組/.test(f.text) && (/這是詐騙/.test(f.text) || /AI 辨識為 9\.9 分詐騙/.test(f.text)));
   assert.ok(note > kick, `回報要在踢人之後\n${JSON.stringify(r.sends)}`);
   assert.ok(String(r.frames[note].text).includes('已將發訊者移出群組'));
-  // 12/2 士軒 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
+  // 12/2 維護者 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
   assert.ok(!String(r.frames[note].text).includes('@管理大大'), r.frames[note].text);
   assert.equal((r.frames[note].mentions ?? []).length, 0, JSON.stringify(r.frames[note]));
   assert.ok(String(r.frames[note].text).endsWith('（AI代理）'));
@@ -182,9 +182,9 @@ const flagLog = (r, id) => r.logs.find((x) => x.action === 'high-risk9-flag' && 
 const expandedLog = (r, id) => r.logs.find((x) => x.action === 'high-risk9-expanded' && x.messageId === id);
 
 
-// ── 11/27 00:35 誤踢回歸（AI Agent 交流群）：成員先問「方便宣傳新書嗎」、守衛回可以，之後貼一個 tally 表單網址。
+// ── 11/27 00:35 誤踢回歸（AI 工具交流群）：成員先問「方便宣傳新書嗎」、守衛回可以，之後貼一個 tally 表單網址。
 // 表單頁內寫死一條 LINE 群組邀請 → expandUrlSafe 標 invite:true → 054fdb0 的 high-risk9 把「展開後才知道是邀請」當成分享其他社群，
-// 非高活躍成員 → 9.9 分「非高活躍成員分享其他社群／老師」→ 踢人＋刪文。士軒 11/26 21:03「如果是一般網站 不進行阻擋」。
+// 非高活躍成員 → 9.9 分「非高活躍成員分享其他社群／老師」→ 踢人＋刪文。維護者 11/26 21:03「如果是一般網站 不進行阻擋」。
 // 修法：網址展開成功、沒確認任何五類、群邀請只來自一般網站頁面內嵌（訊息文字沒有邀請、最終網址不是邀請）→ 不算分享其他社群。全假資料。
 const FORM = 'https://form.example.test/r/aB3dE9';
 const form = (id, text, extra = {}) => msg(id, { senderId: `pF${id}`, senderName: `表單人${id}`, text, ...extra });

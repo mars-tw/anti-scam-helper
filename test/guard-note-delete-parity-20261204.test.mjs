@@ -1,4 +1,4 @@
-// 12/4 記事本刪文比照聊天（士軒 11/18「記事本也要刪文」；12/3 23:19 Robin 群記事本短網址轉別群邀請，
+// 12/4 記事本刪文比照聊天（維護者 11/18「記事本也要刪文」；12/3 23:19 Robin 群記事本短網址轉別群邀請，
 // 第一層 UNSURE＋覆核 SCAM 只通知，一分鐘後同一條貼在聊天室同判定卻被刪）。
 // 分岔點：聊天的「別群邀請」刪文路徑只看覆核 SCAM；記事本 noteDeleteEligible 還要求第一層也 SCAM。
 // 修法：記事本補「第一層 UNSURE＋覆核 SCAM＋分數≥strongScore＋別群邀請（短網址展開或直貼）」這一格，只刪不踢。
@@ -242,7 +242,7 @@ test('10. 記事本路徑絕不踢人：kickMode=kick、kickScope 全開、一�
 const SKIP_CASES = [
   ['excludeChats', { config: { kickScope: { excludeChats: ['cA'] } } }, 'excluded-chat'],
   ['learnOnly', { config: { groupPolicies: { cA: { learnOnly: true } } } }, 'learn-only'],
-  ['warnOnly（上井類）', { config: { groupPolicies: { cA: { warnOnly: true } } } }, 'warn-only'],
+  ['warnOnly（範例類）', { config: { groupPolicies: { cA: { warnOnly: true } } } }, 'warn-only'],
   ['noDeleteChats', { config: { questionRedact: { noDeleteChats: ['cA'] } } }, 'no-delete-chat'],
   ['kill switch', { config: { enforcement: { killSwitch: true } } }, 'kill-switch'],
   ['deleteMessage=false', { config: { deleteMessage: false } }, 'delete-disabled'],

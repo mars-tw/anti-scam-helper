@@ -1,4 +1,4 @@
-// Grok Bot 11/15 08:30 裁決：同群同人文字類疑似詐騙通知只發第一則。
+// 審查者 11/15 08:30 裁決：同群同人文字類疑似詐騙通知只發第一則。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

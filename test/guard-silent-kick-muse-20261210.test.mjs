@@ -1,6 +1,6 @@
-// 12/10（士軒）：「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注，然後重啟守衛 生圖限制5分鐘一張，
+// 12/10（維護者）：「這是最近大家都在發的邀請廣告，可以開放白名單不要再備注，然後重啟守衛 生圖限制5分鐘一張，
 // 生影每五分鐘重試相同提示詞直到產出，依率先發出排隊，有9分詐騙直接踢出不再進行標註同一位 刪除該用戶全部留言言論」
-// 這裡測：Muse 邀請碼分享（士軒貼的兩則）不標註；9 分以上詐騙踢出後不發「已移出」、刪光這個人在這個群的訊息；設定預設值與開關。
+// 這裡測：Muse 邀請碼分享（維護者貼的兩則）不標註；9 分以上詐騙踢出後不發「已移出」、刪光這個人在這個群的訊息；設定預設值與開關。
 // 生圖排隊的整合測試在 test/guard-image-gen-1127.test.mjs，生影片重做到產出在 test/guard-video-queue-retry-20261202.test.mjs。
 // 全假資料、loopback 假 LINE／LLM、mock 網路，不連外網。
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import { CAT_GAMBLING, hr9Config } from '../guard/high-risk9.mjs';
 import { imageGenConfig } from '../guard/image-gen.mjs';
 import { videoGenConfig, videoJobRetryable } from '../guard/video-gen.mjs';
 
-// 士軒貼的兩則（邀請碼換成假的）。
+// 維護者貼的兩則（邀請碼換成假的）。
 const MUSE_1 = '快來試試專屬個人 AI 助理 Muse！只要在加入後的 48 小時內至「設定」中兌換我的邀請碼，我們雙方都能各自獲得 10 億枚 Muse 代幣。\n\n代碼：FAKE01\nhttps://muse.ai/join';
 const MUSE_2 = '欸，我最近在玩一個個人 AI 助理 Muse，還幫它取名叫「哈哈」😂\n我還有 28 個邀請名額，你想試的話加入後 48 小時內到「設定」兌換我的碼，我們雙方各拿 10 億枚代幣。\n邀請碼：FAKE02\nhttps://muse.ai/join';
 const GAMBLING = [
@@ -25,9 +25,9 @@ const GAMBLING = [
 ].join('\n');
 
 // ── 單元 ──────────────────────────────────────────────
-test('Muse 邀請碼：士軒貼的兩則（官方版、自己改寫的版本）都算官方邀請碼分享；只寫「代碼」「兌換我的碼」也算', () => {
+test('Muse 邀請碼：維護者貼的兩則（官方版、自己改寫的版本）都算官方邀請碼分享；只寫「代碼」「兌換我的碼」也算', () => {
   for (const text of [MUSE_1, MUSE_2, '我在用 Muse，兌換我的碼 FAKE03 雙方各拿代幣 https://muse.ai/join', 'Muse 代碼：FAKE04',
-    // 士軒 12/10「Muse的邀請碼都加入白名單」：只寫邀請連結、只寫雙方拿代幣、英文版也算
+    // 維護者 12/10「Muse的邀請碼都加入白名單」：只寫邀請連結、只寫雙方拿代幣、英文版也算
     '用我的邀請連結加入 Muse 吧 https://muse.ai/invite/FAKE07', '加入 Muse 我們雙方各拿 10 億枚代幣 https://muse.ai/join?ref=FAKE08', 'Try Muse with my invite: https://muse.ai/join (code FAKE09)']) {
     assert.deepEqual(officialInviteShare(text), { ok: true, product: 'muse' }, text);
   }
@@ -188,7 +188,7 @@ const EARLIER = [
   { messageId: 'o1', channelId: 'cA', senderId: 'pOther', senderName: '路人', contentType: 'NONE', channelKind: 'square', text: '午安', createdAt: t0 - 1_700_000 },
 ];
 
-test('Muse 邀請碼（士軒貼的兩則）：踢人群、只警告的群，兩個模型都判詐騙也不標註、不刪不踢', async () => {
+test('Muse 邀請碼（維護者貼的兩則）：踢人群、只警告的群，兩個模型都判詐騙也不標註、不刪不踢', async () => {
   const r = await go([
     msg('m1', { channelId: 'cA', senderId: 'pM1', senderName: '路人一', text: MUSE_1 }),
     msg('m2', { channelId: 'cA', senderId: 'pM2', senderName: '路人二', text: MUSE_2 }),

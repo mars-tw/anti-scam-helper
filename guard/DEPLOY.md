@@ -64,6 +64,7 @@ npm install --prefix guard   # 守衛的套件（QR code 解讀、WebSocket）
    - 用 Grok：`baseUrl` 改成 `https://api.x.ai/v1`，`apiKeyEnv` 改成 `XAI_API_KEY`。若服務回 HTTP 400，可加上 `"maxTokensField": "max_tokens"`。
    - `dryRun: true` 時只記錄、不踢人、不發通知；**建議先試跑幾天**，看 `guard/logs/` 確認沒有誤判再改成 `false`。
    - 進階設定（分層巡邏 `review`、自家群連結白名單 `linkAllow`、依群分開的管理員通知 `notify`、只回 @ 的 `chat.mentionOnly`）見 [README.md](README.md)。
+   - **白名單預設全部是空的**，一般網站連結也會計分：複製 `guard/allowlists.example.json` 成 `guard/allowlists.json` 再填（見 [README.md](README.md)「白名單」）。
    - 依社群修改 `chat.facts`（社群須知）、`chat.scope`（回答範圍）、`protectedMembers`（常被冒名的群主）。
    - `chat.dailyTotal`、`chat.dailyPerUser` 就是付費 API 的用量上限，依預算調整。
 

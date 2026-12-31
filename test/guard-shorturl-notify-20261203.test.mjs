@@ -1,6 +1,6 @@
-// 12/3 反思後續（Grok Bot 23:17 交辦 5／6／7）：
+// 12/3 反思後續（審查者 23:17 交辦 5／6／7）：
 //  5. 冒名路徑與記事本路徑的短網址展開補 curl 備援（比照 12/2 is.gd）；展開後的判斷不變。
-//  6. 「只通知一次」依同群同人計、重啟後仍有效（上井 07:33／07:34 是守衛 07:34:22 重啟清空記憶體）；同一則不同時發「處理中」＋「已刪除」。
+//  6. 「只通知一次」依同群同人計、重啟後仍有效（範例 07:33／07:34 是守衛 07:34:22 重啟清空記憶體）；同一則不同時發「處理中」＋「已刪除」。
 //  7. 生圖 HTTP 5xx 失敗不算進冷卻。
 // 全部只用 mock：不連網、不呼叫 Agnes、不開 LINE。
 import test from "node:test";
@@ -51,7 +51,7 @@ const plainExpand = (fetchImpl) => (url) => expandUrlSafe(url, { fetchImpl, reso
 const curlExpand = (fetchFor) => curlBackedExpander((url, o) => expandUrlSafe(url, { ...o, resolve: publicResolve, timeoutMs: 500 }), fetchFor);
 const SHORT = "https://shorturl.at/TestCode1";
 
-test("5 基線：只有 Node 且被 Cloudflare 擋 → cf-challenge、看不到邀請（12/3 上井／Robin 群的實況）", async () => {
+test("5 基線：只有 Node 且被 Cloudflare 擋 → cf-challenge、看不到邀請（12/3 範例／Robin 群的實況）", async () => {
   const { nodeFetch } = rig({ node: { "*": cfBlock() } });
   const r = await plainExpand(nodeFetch)(SHORT);
   assert.equal(r.kind, "cf-challenge"); assert.equal(r.invite, false); assert.equal(r.html, "");
@@ -173,7 +173,7 @@ test("5 原始碼：冒名路徑（2 處）與記事本路徑改用 expandShortC
 const WIN = 30 * 60_000;
 function tmpState() { const dir = mkdtempSync(join(tmpdir(), "noticeonce-")); return { dir, file: join(dir, "notify-once-state.json"), done: () => rmSync(dir, { recursive: true, force: true }) }; }
 
-test("6a 重啟重現（上井 07:33→07:34）：第一則通知後守衛重啟，同群同人另一則（不同 messageId）仍被擋，同一則放行", () => {
+test("6a 重啟重現（範例 07:33→07:34）：第一則通知後守衛重啟，同群同人另一則（不同 messageId）仍被擋，同一則放行", () => {
   const t = tmpState();
   try {
     let now = 1_000_000;
@@ -479,7 +479,7 @@ test("7 release 後冷卻提示可再回（coolNoticed 也清掉）；影片限�
   assert.equal(V.release("cA", "pU", va, vp), true); assert.deepEqual(V.check("cA", "pU"), { ok: true });
 });
 
-// 12/10（士軒「生圖限制5分鐘一張」「依率先發出排隊」）：imageGenRun 拆成「收指令」（imageGenRun）、「排隊」（imageGenEnqueue）、「真的去生」（imageGenGenerate）。
+// 12/10（維護者「生圖限制5分鐘一張」「依率先發出排隊」）：imageGenRun 拆成「收指令」（imageGenRun）、「排隊」（imageGenEnqueue）、「真的去生」（imageGenGenerate）。
 test("7 原始碼：imageGenRun 先記冷卻戳記；生圖只在 !result.ok 且是 HTTP 5xx 時撤；排隊只在「已經在排」「隊伍滿」時撤；其他失敗分支與 refund 不變；不呼叫 Agnes 的測試", () => {
   const run = SRC.slice(SRC.indexOf("async function imageGenRun("), SRC.indexOf("async function imageGenEnqueue("));
   const enq = SRC.slice(SRC.indexOf("async function imageGenEnqueue("), SRC.indexOf("async function imageGenPumpQueue("));

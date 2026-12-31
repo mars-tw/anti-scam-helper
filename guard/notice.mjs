@@ -94,7 +94,7 @@ function pickMentionIds(mentions, { canMention, maxMentions, pinned, allowUnveri
 const idsKey = (ids) => [...ids].sort().join(",");
 
 // 組出通知的第一個 frame 與「不引用」重送 frame（sendNotice 與冷卻後補送共用同一套邏輯）。
-// 12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）：
+// 12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）：
 // - pinnedIds：一定要 @ 的人（發文的詐騙帳號），不佔 maxMentions，管理員滿 3 位也不讓位。
 // - tryUnverified：守衛不確定最近講過話的人（例如管理員很久沒講話、守衛重啟後還沒看到）也先帶 @ 試一次；
 //   LINE 服務只准 @ 最近 500 則內講過話的人，有一個不符合整則就回 INVALID_REQUEST（本機擋下、沒送到 LINE），
@@ -130,7 +130,7 @@ function buildNoticeFrames({ chatId, text, mentions = [], replyTo, canMention, a
       retryText = withAgentLabel(retryText.replace(/（AI代理）\s*$/, "").trimEnd() + tag);
     }
   }
-  // 11/28 11:16（Grok Bot 准）：階段 1 重送只拿掉引用、保留 @（文字帶對象暱稱，原訊息引用沒了仍看得出指誰）。
+  // 11/28 11:16（審查者 准）：階段 1 重送只拿掉引用、保留 @（文字帶對象暱稱，原訊息引用沒了仍看得出指誰）。
   // 沒有 @、或第一次本來就沒引用時沒有這個 frame（沒東西可「只拿掉引用」）。@ 位置不變（暱稱標記接在結尾）。
   let mentionRetry;
   if (first.mentions.length && replyTo) {
@@ -154,21 +154,21 @@ export function noticeFrames(options) {
  * 送出通知：
  * 1. 先送「引用該則訊息＋@」（@ 只留 canMention 准的人，最多 maxMentions 位，其他人名字整段拿掉）。
  * 2. 伺服器明確拒絕（SEND_FAILED 等）→ 分階段補送，每次之間等 retryDelayMs（2.5 秒）：
- *    階段 1（11/28 Grok Bot 准）：只拿掉引用、保留 @（第一次有 @ 且有引用才有這一步）；
+ *    階段 1（11/28 審查者 准）：只拿掉引用、保留 @（第一次有 @ 且有引用才有這一步）；
  *    階段 2（階段 1 又失敗，或沒有階段 1）：拿掉所有 @（不留「@名字」純文字）與引用。
  *    帶 @ 被拒（INVALID_REQUEST，或錯誤碼含 MENTION）是伺服器明講 @ 不行：不做階段 1；INVALID_REQUEST 照舊保留引用、拿掉 @ 補送一次，其他 @ 被拒碼照舊拿掉引用與 @ 補送一次。
  *    12/14 第三則：帶 @ 被拒時，若有縮小的 @ 名單（tryUnverified／pinnedIds，見 buildNoticeFrames），先照順序各試一次（保留引用），還是被拒才拿掉全部 @；
  *    拿掉 @、保留引用的那次又回 INVALID_REQUEST＝引用的原訊息已不在（例如詐騙者收回），再改送不引用的版本一次。
  * 3. 11/5：逾時（TIMEOUT）與限流（RATE_LIMITED）各退避一次（backoffMs，5 秒）再送同一則；同一種不會退避第二次。
  * 每次失敗都呼叫 onFailure({ code, attempt, replied, replyTo })（記錯誤碼、查原訊息還在不在），onFailure 出錯不影響送出。
- * Grok Bot 11/14 22:18 交辦：選用 pauseRetry() 回 true（例如帳號冷卻中）時，任何失敗後都不再送（不退避、不補送），回傳 held:true 由呼叫端決定之後怎麼補。
+ * 審查者 11/14 22:18 交辦：選用 pauseRetry() 回 true（例如帳號冷卻中）時，任何失敗後都不再送（不退避、不補送），回傳 held:true 由呼叫端決定之後怎麼補。
  * @param send (frame) => Promise<reply>，reply.type 為 "sent" 或 "error"（含 code）
  */
 export async function sendNotice(send, { chatId, text, mentions = [], replyTo, canMention, aboutName, maxMentions = MAX_NOTICE_MENTIONS, pinnedIds = [], tryUnverified = false, retryDelayMs = 2500, backoffMs = 5000, sleep = defaultSleep, onFailure, pauseRetry }) {
   const { first: firstFrame, noQuote, noQuoteMentions, narrowed, plain, frameOf } = buildNoticeFrames({ chatId, text, mentions, replyTo, canMention, aboutName, maxMentions, pinnedIds, tryUnverified });
   const tried = [];
   const backedOff = new Set();
-  // Grok Bot 11/14 22:18 交辦：失敗後、再送之前先問 pauseRetry（例如帳號冷卻中）；要暫停就停手並回 held。
+  // 審查者 11/14 22:18 交辦：失敗後、再送之前先問 pauseRetry（例如帳號冷卻中）；要暫停就停手並回 held。
   let held = false;
   let lastFrame;
   const paused = () => { if (typeof pauseRetry !== "function") return false; try { return Boolean(pauseRetry()); } catch { return false; } };

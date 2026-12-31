@@ -337,7 +337,7 @@ export function createHub(options: HubOptions): Hub {
     if (request.kind === "text") {
       // Only people who have spoken in this chat can be tagged, and 1:1 chats have nobody to tag. In OpenChat the owner
       // and co-admins (LINE's crown, first in its own @ list) may be tagged too, even when they have not spoken lately
-      // (士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」); LINE is asked only when someone is not a recent speaker.
+      // (維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」); LINE is asked only when someone is not a recent speaker.
       if (request.mentions.length > 0) {
         if (channel.kind === "user") return fail(socket, "INVALID_REQUEST", request.requestId);
         const speakers = new Set(store.messagesOf(request.chatId).map((message) => message.senderId));

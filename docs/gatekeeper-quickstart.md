@@ -18,7 +18,7 @@
 - 🚫 **假搬家、加賴引流、飆股帶單**：規則先篩，再請 AI 判斷「發言的人是不是在行騙」，所以有人問「這連結是詐騙嗎？」比較不會被誤判。沒命中任何規則的訊息預設直接放行、不送模型。
 - 👤 **冒名群主／管理員**：社群會自動記住誰是管理員；一般群組在 `protectedMembers` 填名字和本人成員 ID。
 - 🔍 **圖片 QR code**：在主機上解讀，圖片不外傳；群組邀請、加好友的 QR 會被處理。
-- 💬 **小助手**：範例設定下，訊息開頭打「小助手」或在一般群組 @ 這個帳號就會回答，有每日次數上限，回覆裡的網址只留白名單（預設只有 165 官網）。
+- 💬 **小助手**：範例設定下，訊息開頭打「小助手」或在一般群組 @ 這個帳號就會回答，有每日次數上限，回覆裡的網址只留白名單（預設是空的，要保留的網域自己填）。
 - 🧪 **試跑模式 `dryRun`**：範例設定預設開啟，只記錄「會踢誰」，不會真的踢。
 
 ![訊息怎麼判斷：規則先篩，再請 AI 判斷；試跑模式只記錄不踢人](images/gh-2-flow.png)
@@ -149,6 +149,7 @@ nano guard/guard.config.json
 - `localScreenAll`：範例是 `false`，規則 0 分的訊息直接放行、不送模型；改成 `true` 才連 0 分的也交給 `llm` 判斷（舊名 `checkEveryMessage` 仍有效）。模型端點不在本機時，訊息會先去識別化再送出。
 - `chat.facts`、`chat.scope`：改成你們群的規則和小助手能回答的範圍。
 - `protectedMembers`：填常被冒名的群主或管理員。
+- **白名單預設全部是空的**，GitHub、YouTube 這類一般連結也會計分。先 `cp guard/allowlists.example.json guard/allowlists.json`，填你們群常用、你確認過安全的網站（欄位見 [guard/README.md](../guard/README.md) 的「白名單」）。
 - `chat.dailyTotal`、`chat.dailyPerUser`：小助手每日次數上限，也就是付費 API 的用量上限。
 - **`dryRun` 保持 `true`**。
 
@@ -231,7 +232,7 @@ The **LINE Group Anti-Scam Gatekeeper** keeps watch for you: one spare LINE acco
 - 🚫 **Fake group moves, "add my LINE", stock-tip bait**: rules flag them first, then an AI model decides whether *the sender* is scamming, so someone asking "is this link a scam?" is less likely to be misjudged. By default, messages that hit no rule pass straight through without going to a model.
 - 👤 **Admin impersonation**: in communities it remembers who the admins are; in regular groups you list names and real member IDs in `protectedMembers`.
 - 🔍 **QR codes in images**: decoded on the host, images never leave it; group-invite and add-friend QR codes are acted on.
-- 💬 **Helper bot**: with the example configs, start a message with 「小助手」 (or @-mention the account in a regular group) and it answers, with daily limits; links in replies are kept only for allow-listed domains (by default Taiwan's 165 anti-fraud site).
+- 💬 **Helper bot**: with the example configs, start a message with 「小助手」 (or @-mention the account in a regular group) and it answers, with daily limits; links in replies are kept only for allow-listed domains (empty by default).
 - 🧪 **Dry-run mode (`dryRun`)**: on by default in the example configs; it only logs who *would* be removed.
 
 ![How messages are checked: rules filter first, then AI judges; dry-run logs only](images/gh-2-flow.png)
@@ -362,6 +363,7 @@ nano guard/guard.config.json
 - `localScreenAll`: `false` in the examples, so messages scoring 0 on the rules pass without a model call; set `true` to send those to `llm` too (the old name `checkEveryMessage` still works). If a model endpoint isn't local, messages are de-identified before they're sent.
 - `chat.facts`, `chat.scope`: your group's rules and what the helper may answer.
 - `protectedMembers`: the owner/admin names scammers tend to copy.
+- **All allowlists ship empty**, so ordinary links such as GitHub or YouTube are scored too. Run `cp guard/allowlists.example.json guard/allowlists.json` and add the sites your group uses and you have checked (fields are listed in the allowlist section of [guard/README.md](../guard/README.md)).
 - `chat.dailyTotal`, `chat.dailyPerUser`: daily helper limits, which also cap paid API usage.
 - **Keep `dryRun: true`.**
 

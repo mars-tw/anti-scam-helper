@@ -1,5 +1,5 @@
-// 11/28 11:16（Grok Bot 准）：通知送出失敗後分階段重送——階段 1 只拿掉引用、保留 @；階段 2 才拿掉 @。
-// 起因：11/28 00:01 Codex、00:13 Codex（移出通知）、03:43 上井三則 9.9 通知首送 SEND_FAILED，重送成功但 mentioned=false。
+// 11/28 11:16（審查者 准）：通知送出失敗後分階段重送——階段 1 只拿掉引用、保留 @；階段 2 才拿掉 @。
+// 起因：11/28 00:01 Codex、00:13 Codex（移出通知）、03:43 範例三則 9.9 通知首送 SEND_FAILED，重送成功但 mentioned=false。
 // 全部假 ID、假暱稱，純函式＋假 send，不連網。端對端（整個守衛）在 guard-misjudge-1105.test.mjs 末段。
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -74,7 +74,7 @@ test("00:13 Codex（移出通知）：5 位管理員候選、canMention 只准�
   assert.ok(!s.frames[1].text.includes("@管理乙"), "被濾掉的人名整段不留");
 });
 
-test("03:43 上井（warnOnly）：原訊息已不在（帶引用一律 SEND_FAILED）→ 階段 1 不引用、保留 @，成功", async () => {
+test("03:43 範例（warnOnly）：原訊息已不在（帶引用一律 SEND_FAILED）→ 階段 1 不引用、保留 @，成功", async () => {
   const n = notice(["管理甲", "管理乙"]);
   const s = scripted([SENT], { gone: () => true });
   const failures = [];

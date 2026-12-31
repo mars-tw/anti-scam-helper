@@ -1,4 +1,4 @@
-// 士軒 11/27 11:15–11:16 原話：「加進 LINE 機器人，群友可以打指令生圖」——生圖指令（guard/image-gen.mjs）單元＋整合測試。
+// 維護者 11/27 11:15–11:16 原話：「加進 LINE 機器人，群友可以打指令生圖」——生圖指令（guard/image-gen.mjs）單元＋整合測試。
 // 全假資料（假 ID、假暱稱、假金鑰 test-agnes-key-0000）、loopback 假 LINE／LLM、Agnes API 用 fixtures/net-mock-agnes-image-1127.mjs 模擬，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -149,15 +149,15 @@ async function runGuard(opts = {}) {
 
 
 
-// ── 假資料：沿用 11/27 Hao v2 測試的群設定 ──
-// cA＝踢人群；cH＝Hao 型只通知群；cK＝踢人群但列在 Hao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（上井型）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// ── 假資料：沿用 11/27 Tao v2 測試的群設定 ──
+// cA＝踢人群；cH＝Tao 型只通知群；cK＝踢人群但列在 Tao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（範例型）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cK', 'cW', 'cL', 'cX', 'cLN', 'cLB'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
-  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['喵嗚'] } },
+  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['小喵'] } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB'] },
   unrecognizedLink: { enabled: true },
@@ -220,7 +220,7 @@ test('拒絕字詞：色情、暴力、冒充、證件與截圖（12/2 起不再
   assert.equal(refusalReason('裸 體 美女'), 'sexual');
   assert.equal(refusalReason('NSFW anime girl'), 'sexual');
   assert.equal(refusalReason('血腥 戰場'), 'violence');
-  assert.equal(refusalReason('川普在跳舞'), null, '12/2 士軒：不受真人限制');
+  assert.equal(refusalReason('川普在跳舞'), null, '12/2 維護者：不受真人限制');
   assert.equal(refusalReason('Elon Musk portrait'), null);
   assert.equal(refusalReason('冒充 銀行客服'), 'impersonation');
   assert.equal(refusalReason('轉帳截圖 50 萬'), 'fakeDocument');
@@ -345,7 +345,7 @@ test('白名單踢人群：/畫 → 呼叫 Agnes 一次（格式正確、帶 Bea
   assert.ok(!JSON.stringify(r.logs).includes(TEST_KEY), '金鑰不出現在日誌');
   assert.deepEqual(r.state.counts, { cA: 1 });
 });
-test('Hao 型只通知群與 warnOnly 群（上井型）在白名單時也能生圖；生圖指令不刪不踢', async () => {
+test('Tao 型只通知群與 warnOnly 群（範例型）在白名單時也能生圖；生圖指令不刪不踢', async () => {
   const r = await go([msg('h1', { channelId: 'cH', senderId: 'pH1', text: '/畫 太空貓' }), msg('w1', { channelId: 'cW', senderId: 'pW1', text: '生圖 雨天的台北 101' })], { config: IG(), done: igDone('h1', 'w1') });
   assert.equal(r.agnes.length, 2); assert.equal(imageSends(r).length, 2);
   for (const id of ['h1', 'w1']) { assert.equal(repliesTo(r, id).length, 0); notTouched(r, id); noModeration(r, id); }
@@ -446,8 +446,8 @@ const MIXED = [
   msg('m2', { senderId: 'pM2', text: '生圖功能好用嗎' }),
   msg('m3', { senderId: 'pM3', text: '/畫 加我賴 fk77stock 領飆股 https://stock.example.test/a' }),
   msg('m4', { senderId: 'pM4', text: '老師帶你穩賺 https://teach.example.test/x' }),
-  msg('m5', { channelId: 'cH', senderId: 'pFakeHaoV2', senderName: 'Hao0321c%', text: '/畫 一隻貓' }),
-  msg('m6', { channelId: 'cH', senderId: 'pFakeHaoV3', senderName: 'Hao0321c%', text: '大家看這篇 https://news.example.test/n' }),
+  msg('m5', { channelId: 'cH', senderId: 'pFakeTaoV2', senderName: 'Tao0456c%', text: '/畫 一隻貓' }),
+  msg('m6', { channelId: 'cH', senderId: 'pFakeTaoV3', senderName: 'Tao0456c%', text: '大家看這篇 https://news.example.test/n' }),
   msg('m7', { channelId: 'cW', senderId: 'pM7', text: '/畫 https://lux.example.test/bag' }),
 ];
 const mixedDone = (s) => ['m3', 'm4', 'm5', 'm6'].every((id) => s.logs.some((x) => x.messageId === id));
@@ -465,7 +465,7 @@ test('非指令、不乾淨指令（帶連結／加賴／飆股）、冒名者�
   assert.ok(on.logs.some((x) => x.messageId === 'm5' && !/^image-gen-/.test(x.action)), '冒名者的指令要進反詐流程');
 });
 test('真管理員（受保護 ID）用完全同名打指令可以生圖', async () => {
-  const r = await go([msg('a1', { channelId: 'cH', senderId: 'pHaoReal', senderName: 'Hao0321', senderRole: 'admin', text: '/畫 群組吉祥物' })], { config: IG(), done: igDone('a1') });
+  const r = await go([msg('a1', { channelId: 'cH', senderId: 'pTaoReal', senderName: 'Tao0456', senderRole: 'admin', text: '/畫 群組吉祥物' })], { config: IG(), done: igDone('a1') });
   assert.equal(r.agnes.length, 1); assert.equal(imageSends(r).length, 1); notTouched(r, 'a1');
 });
 test('補掃（history）到的乾淨指令：不補生圖、也不進反詐流程', async () => {
@@ -497,13 +497,13 @@ test('下載或上傳失敗：退回回圖片連結，不重試上傳', async ()
   assert.ok(up.logs.some((x) => x.action === 'image-gen-image-fallback' && x.reason === 'upload' && x.messageId === 'f2'));
 });
 
-// ── D. 士軒 11/27 14:43「要，我自己打也要能生圖」：本人帳號（阿軒＝機器人掛的帳號，假資料 uMe）在白名單群打的乾淨生圖指令也生圖；其餘本人訊息照舊 ──
+// ── D. 維護者 11/27 14:43「要，我自己打也要能生圖」：本人帳號（阿明＝機器人掛的帳號，假資料 uMe）在白名單群打的乾淨生圖指令也生圖；其餘本人訊息照舊 ──
 const SELF = (extra = {}) => ({ ...IG(extra.imageGen ?? {}), chat: { selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'] } } });
-const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿軒', text, ...fields });
+const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿明', text, ...fields });
 const SELF_NORMAL = [
   selfMsg('s0a', '大家早安，今天天氣很好'),
   selfMsg('s0b', '生圖功能好用嗎'),
-  msg('s0c', { senderId: 'pSelfSq', senderName: '阿軒', text: '我來看看這篇 https://news.example.test/n' }),
+  msg('s0c', { senderId: 'pSelfSq', senderName: '阿明', text: '我來看看這篇 https://news.example.test/n' }),
 ];
 test('本人（帳號 id）打 /畫：生圖並傳圖；指令不刪不踢、不進反詐流程；有 image-gen-self-command 紀錄', async () => {
   const r = await go([selfMsg('o1', '/畫 一隻戴草帽的柴犬')], { config: SELF(), done: igDone('o1') });
@@ -515,7 +515,7 @@ test('本人（帳號 id）打 /畫：生圖並傳圖；指令不刪不踢、不
   assert.deepEqual(r.state.counts, { cA: 1 });
 });
 test('本人（社群成員 id＝selfIds）打 生圖：也生圖；暱稱就算和受保護名字相同也不被當冒名', async () => {
-  const r = await go([msg('o2', { senderId: 'pSelfSq', senderName: 'Hao0321', text: '生圖 雨天的台北 101' }), msg('o3', { channelId: 'cH', senderId: 'pSelfSq', senderName: '阿軒', text: '/畫 太空貓' })], { config: SELF(), done: igDone('o2', 'o3') });
+  const r = await go([msg('o2', { senderId: 'pSelfSq', senderName: 'Tao0456', text: '生圖 雨天的台北 101' }), msg('o3', { channelId: 'cH', senderId: 'pSelfSq', senderName: '阿明', text: '/畫 太空貓' })], { config: SELF(), done: igDone('o2', 'o3') });
   assert.equal(r.agnes.length, 2); assert.equal(imageSends(r).length, 2);
   for (const id of ['o2', 'o3']) { assert.ok(hasLog(r, 'image-gen-self-command', id)); notTouched(r, id); }
 });
@@ -550,7 +550,7 @@ test('本人指令也套冷卻、每群每日上限、拒絕字詞、用法提�
   assert.equal(use.agnes.length, 0); assert.match(repliesTo(use, 'x2')[0].text, /生圖用法/);
 });
 test('本人在白名單外的群（含沒列的 learnOnly 群）、關閉生圖、allowSelf:false：不生圖', async () => {
-  const live = [selfMsg('n1', '/畫 一隻貓', { channelId: 'cLN' }), selfMsg('n2', '/畫 一隻貓', { channelId: 'cB' }), msg('n3', { channelId: 'cLN', senderId: 'pSelfSq', senderName: '阿軒', text: '/畫 一隻貓' })];
+  const live = [selfMsg('n1', '/畫 一隻貓', { channelId: 'cLN' }), selfMsg('n2', '/畫 一隻貓', { channelId: 'cB' }), msg('n3', { channelId: 'cLN', senderId: 'pSelfSq', senderName: '阿明', text: '/畫 一隻貓' })];
   const a = await go(live, { config: SELF() });
   assert.equal(a.agnes.length, 0); assert.equal(igLogs(a).length, 0); assert.equal(a.sends.filter((f) => f.chatId === 'cLN' || f.chatId === 'cB').length, 0);
   const b = await go([selfMsg('n4', '/畫 一隻貓')], { config: { ...SELF(), imageGen: { enabled: false, chats: ['cA'] } } });
@@ -559,11 +559,11 @@ test('本人在白名單外的群（含沒列的 learnOnly 群）、關閉生圖
   assert.equal(c.agnes.length, 1); assert.equal(c.agnes[0].prompt, '別人'); assert.ok(!hasLog(c, 'image-gen-self-command', 'n5'));
 });
 
-// ── 士軒 11/27 15:39「4 個只學習的群都開生圖」：learnOnly 群只在列入 imageGen.chats 時生圖；仍是 learnOnly（不判斷、不刪不踢、不通知、其餘不發送）──
+// ── 維護者 11/27 15:39「4 個只學習的群都開生圖」：learnOnly 群只在列入 imageGen.chats 時生圖；仍是 learnOnly（不判斷、不刪不踢、不通知、其餘不發送）──
 const LB = (extra = {}) => ({ ...SELF(extra), chat: { enabled: true, selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'], cLB: ['pSelfSq'] } } });
 const ENFORCE = /^(removed|kick|delete|notified|notify|flagged|deleted|message-delete|.*-delete$)/;
 test('learnOnly＋列入白名單：生圖，不進反詐佇列、不刪不踢不通知、不觸發 bot-camp', async () => {
-  const r = await go([msg('b1', { channelId: 'cLB', text: '/畫 喵嗚 一隻貓' }), msg('b2', { channelId: 'cL', text: '生圖 一隻狗' })], { config: LB(), done: igDone('b1', 'b2') });
+  const r = await go([msg('b1', { channelId: 'cLB', text: '/畫 小喵 一隻貓' }), msg('b2', { channelId: 'cL', text: '生圖 一隻狗' })], { config: LB(), done: igDone('b1', 'b2') });
   assert.equal(r.agnes.length, 2);
   for (const id of ['b1', 'b2']) { assert.ok(hasLog(r, 'image-gen-done', id)); assert.ok(!hasLog(r, 'image-gen-skip-moderation', id)); }
   // 一則指令只回一次（只有生圖那張圖，沒有多一則 bot-camp 聊天回覆）
@@ -573,7 +573,7 @@ test('learnOnly＋列入白名單：生圖，不進反詐佇列、不刪不踢�
   assert.equal(r.frames.filter((f) => ['cL', 'cLB'].includes(f.chatId) && ['message:delete', 'member:remove', 'scam:check', 'message:react'].includes(f.type)).length, 0);
 });
 test('learnOnly＋列入白名單：一般訊息仍照舊學習、不生圖；bot-camp 叫名字照舊回', async () => {
-  const r = await go([msg('c1', { channelId: 'cL', text: '今天天氣不錯，大家午安' }), msg('c2', { channelId: 'cLB', text: '喵嗚 你好嗎' })], { config: LB(), done: (s) => s.logs.some((x) => x.chatId === 'cLB' && x.action === 'replied') });
+  const r = await go([msg('c1', { channelId: 'cL', text: '今天天氣不錯，大家午安' }), msg('c2', { channelId: 'cLB', text: '小喵 你好嗎' })], { config: LB(), done: (s) => s.logs.some((x) => x.chatId === 'cLB' && x.action === 'replied') });
   assert.equal(r.agnes.length, 0); assert.equal(igLogs(r).length, 0);
   assert.equal(r.sends.filter((f) => f.chatId === 'cL').length, 0);
   assert.ok(r.sends.filter((f) => f.chatId === 'cLB').length >= 1); // bot-camp 回覆照舊
@@ -588,12 +588,12 @@ test('learnOnly 沒列入白名單（cLN）：不生圖、不回、不送任何 
   assert.equal(r.agnes.length, 0); assert.equal(igLogs(r).length, 0);
   assert.equal(r.sends.filter((f) => f.chatId === 'cLN').length, 0);
 });
-test('本帳號（阿軒）在 learnOnly＋列入的群也能生圖；機器人自己的回覆不會再觸發', async () => {
-  const r = await go([selfMsg('f1', '/畫 一隻貓', { channelId: 'cL' }), selfMsg('f2', '/畫 喵嗚 一隻貓', { channelId: 'cLB' })], { config: LB(), done: igDone('f1', 'f2') });
+test('本帳號（阿明）在 learnOnly＋列入的群也能生圖；機器人自己的回覆不會再觸發', async () => {
+  const r = await go([selfMsg('f1', '/畫 一隻貓', { channelId: 'cL' }), selfMsg('f2', '/畫 小喵 一隻貓', { channelId: 'cLB' })], { config: LB(), done: igDone('f1', 'f2') });
   assert.equal(r.agnes.length, 2); assert.ok(hasLog(r, 'image-gen-self-command', 'f1')); assert.ok(hasLog(r, 'image-gen-done', 'f2'));
   assert.equal(imageSends(r).length, 2); assert.equal(r.logs.filter((x) => x.action === 'image-gen-command').length, 2);
 });
-// ── D. 士軒 11/27 20:50「一般成員生圖也可以 @ 人」、20:51「@ 是要拿他的頭貼生圖的意思」──
+// ── D. 維護者 11/27 20:50「一般成員生圖也可以 @ 人」、20:51「@ 是要拿他的頭貼生圖的意思」──
 test('dirtyPromptReason：所有人的 @某人 都乾淨；連結／聯絡方式／長數字／金錢字眼照擋', () => {
   assert.equal(dirtyPromptReason('@Cookie 小丑數錢'), null);
   for (const t of ['@Cookie https://x.example.test', '@Cookie 加我賴 abc', '@Cookie 0912345678', '@Cookie 老師帶單飆股']) assert.ok(dirtyPromptReason(t), t);
@@ -667,7 +667,7 @@ test('有頭貼但 CDN 抓圖失敗（12/2 改）：回一句失敗、不呼叫 
   assert.ok(hasLog(r, 'image-gen-ref-fallback', 'y1'));
 });
 
-// ── 12/2 士軒 22:41 生圖觸發詞變體（開頭／@ 守衛／句中不觸發）──
+// ── 12/2 維護者 22:41 生圖觸發詞變體（開頭／@ 守衛／句中不觸發）──
 test('生圖變體：/生圖、製圖、產圖與帶斜線版在開頭與 @ 守衛時都能生圖；提示詞正確；句中出現不觸發；不誤抓守衛頭貼', async () => {
   const variants = ['/畫', '生圖', '/生圖', '製圖', '/製圖', '產圖', '/產圖', '／產圖'];
   const live = [];
@@ -709,7 +709,7 @@ test('生圖變體：/生圖、製圖、產圖與帶斜線版在開頭與 @ 守�
   }
 });
 
-// ── 12/10 生圖排隊（士軒「生圖限制5分鐘一張」「依率先發出排隊」）──
+// ── 12/10 生圖排隊（維護者「生圖限制5分鐘一張」「依率先發出排隊」）──
 test('12/10 排隊：全部群共用一條隊伍、先來先做；兩張開始做的時間至少隔 minIntervalSeconds；第二人回一次「排隊中」；同一人排第二張回「還在排隊」', async () => {
   const r = await go([
     msg('q1', { senderId: 'pQ1', text: '/畫 第一張' }),

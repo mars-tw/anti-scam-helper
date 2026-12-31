@@ -12,7 +12,7 @@ import { sendNotice, MAX_NOTICE_MENTIONS } from "../guard/notice.mjs";
 import { shopPageOnlyReviewOk } from "../guard/shop.mjs";
 import { shortUrlNormalLanding, shortUrlExpandOutcome } from "../guard/short-url-outcome.mjs";
 import { SendFailTracker, fetchWithRetry, mediaFailReportLine, sendFailReportLine, summarizeOpsReport } from "../guard/ops-report.mjs";
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -170,14 +170,14 @@ test("1 非踢人群：冒名＋邀請刪文（沒權限）→ 不預告，刪�
   assert.equal(r.deletes.length, 1);
   assert.ok(texts(r).every((t) => !WILL.test(t)), JSON.stringify(texts(r)));
   assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
-  // 12/2 士軒 16:21「已確認的改成直接寫是詐騙」：雙模型 SCAM（本檔假模型一律回 SCAM）＝已確認。
+  // 12/2 維護者 16:21「已確認的改成直接寫是詐騙」：雙模型 SCAM（本檔假模型一律回 SCAM）＝已確認。
   assert.match(r.sends[0].text, /這是詐騙，已刪除「阿明」的訊息/);
   assert.doesNotMatch(r.sends[0].text, /疑似/);
 });
 
 test("1 非踢人群：有權限 → 只發「已刪除」一則（12/3 起刪文不再先發「處理中」）", async () => {
   // 11/27：換群＋邀請屬五類，現在連只通知群也刪＋踢（guard-impinvite-5cat-1127）；本測試驗「只刪」那條通知，關掉五類開關。
-  // 12/3 00:42（Grok Bot 23:17 交辦 6）：同一則訊息不同時發「處理中」＋「已刪除」，刪文預告不發，只留結果那則。
+  // 12/3 00:42（審查者 23:17 交辦 6）：同一則訊息不同時發「處理中」＋「已刪除」，刪文預告不發，只留結果那則。
   const r = await runGuard({ ...DELETE_ONLY, impersonation: { kickWithInvite: false }, highRisk9: { impersonationInviteFiveCategoryKick: false } }, [IMP], { history: [...IMP_ADMIN, ...SELF_ADMIN("cPlainTest")] });
   assert.equal(r.deletes.length, 1);
   assert.deepEqual(r.sends.map((f) => /處理中/.test(f.text) ? "pending" : /已刪除/.test(f.text) ? "done" : "other"), ["done"], JSON.stringify(texts(r)));
@@ -191,14 +191,14 @@ test("1 非踢人群：刪除失敗 → 只發一則「無法刪除」", async (
   assert.match(r.sends[0].text, /無法刪除/);
 });
 
-test("1 Hao0321 只警告群：不踢不刪，只警告，不出現「將移出」", async () => {
+test("1 Tao0456 只警告群：不踢不刪，只警告，不出現「將移出」", async () => {
   const r = await runGuard({}, [{ messageId: "m1", channelId: "cWarnOnlyTest", senderId: "pBad", senderName: "陌生人", text: SWAP }]);
   assert.equal(r.removes.length + r.deletes.length, 0);
   assert.ok(r.sends.length >= 1);
   assert.ok(texts(r).every((t) => !WILL.test(t) && !/已將|已刪除/.test(t)), JSON.stringify(texts(r)));
 });
 
-test("1 排除群（熊群類）與學習群：不踢；學習群完全不發", async () => {
+test("1 排除群（D 群類）與學習群：不踢；學習群完全不發", async () => {
   const ex = await runGuard({}, [{ messageId: "m1", channelId: "cExcludedTest", senderId: "pBad", senderName: "陌生人", text: SWAP }]);
   assert.equal(ex.removes.length, 0);
   assert.ok(texts(ex).every((t) => !WILL.test(t)));
@@ -323,14 +323,14 @@ test("5 端對端：圖片 MEDIA_FAILED → 重抓一次並寫日報", async () 
   assert.ok(r.ops.some((o) => o.kind === "media-failed" && o.recovered === false && o.chatId === "cPlainTest"), JSON.stringify(r.ops));
 });
 
-// ── 11/28 11:16（Grok Bot 准）：9.9 通知首送 SEND_FAILED 後分階段重送，保留 @（00:01 Codex／00:13 Codex／03:43 上井 warnOnly）──
+// ── 11/28 11:16（審查者 准）：9.9 通知首送 SEND_FAILED 後分階段重送，保留 @（00:01 Codex／00:13 Codex／03:43 範例 warnOnly）──
 const ADMINS = { cWarnOnlyTest: [{ id: "pAdminA", name: "管理甲", role: "admin" }, { id: "pAdminB", name: "管理乙", role: "coAdmin" }] };
 const NOTIFY_ADMINS = { enabled: true, chats: ["cKickTest", "cPlainTest", "cWarnOnlyTest", "cExcludedTest", "cLearnTest"], cooldownSeconds: 0, beforeActionMs: 10, retryDelayMs: 10, backoffMs: 10, admins: ADMINS };
 const WARN_MSG = [{ messageId: "m1", channelId: "cWarnOnlyTest", senderId: "pBad", senderName: "陌生人", text: SWAP }];
 const shapeOf = (frames) => frames.map((f) => [Boolean(f.replyTo), Boolean(f.mentions?.length)]);
 const notifiedLog = (r) => r.logs.filter((x) => x.action === "notified" || x.action === "notify-failed");
 
-test("11/28 重送保留 @（上井 warnOnly 型）：帶引用的送出失敗（原訊息已不在）→ 階段 1 不引用、保留 @ 成功；log 記 mentioned=true", async () => {
+test("11/28 重送保留 @（範例 warnOnly 型）：帶引用的送出失敗（原訊息已不在）→ 階段 1 不引用、保留 @ 成功；log 記 mentioned=true", async () => {
   const r = await runGuard({ notify: NOTIFY_ADMINS }, WARN_MSG, { waitMs: 3000, respond: { "message:send": (f) => (f.replyTo ? { type: "error", code: "SEND_FAILED" } : undefined) } });
   assert.equal(r.removes.length + r.deletes.length, 0, "warnOnly 不踢不刪（規則沒動）");
   assert.deepEqual(shapeOf(r.sends), [[true, true], [false, true]], JSON.stringify(r.sends));

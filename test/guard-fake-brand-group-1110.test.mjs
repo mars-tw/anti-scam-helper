@@ -1,4 +1,4 @@
-// 士軒 11/10 08:51：假旅行社群／假超商群邀請的單元測試（不連網）。
+// 維護者 11/10 08:51：假旅行社群／假超商群邀請的單元測試（不連網）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

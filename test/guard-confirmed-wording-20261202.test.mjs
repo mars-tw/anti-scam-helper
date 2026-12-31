@@ -1,4 +1,4 @@
-// 士軒 12/2 16:21（本人點卡，Grok Bot 轉）：「已確認的改成直接寫是詐騙，沒權限的群才 @管理員」。
+// 維護者 12/2 16:21（本人點卡，審查者 轉）：「已確認的改成直接寫是詐騙，沒權限的群才 @管理員」。
 // 只改通知用語與 @ 規則；判斷、刪文、踢人、評分、出站閘不動。全假資料（假 ID、假網域、假暱稱）、loopback 假 LINE／LLM，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -17,7 +17,7 @@ import { DEFAULT_BLOCKED_WORDS, safeName, scrubNotice, withAgentLabel, noticeFra
 import { actionWhy, hr9CategoryLabels, REASON_SAME_SENDER } from '../guard/action-reason.mjs';
 import { noticeTips } from '../guard/notify-rules.mjs';
 import { mentionExcludeIds, mentionTargets } from '../guard/policy.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -199,7 +199,7 @@ function makeBuild({ nonScam = false, content = {} } = {}) {
   return ctx.fn;
 }
 const WHO = { chatId: 'cT', messageId: 'mT', senderId: 'pT', senderName: '小明', names: ['規則甲'], lureCategory: '新群', kickWarned: true, messageDeleted: true, score: 7 };
-// 81a9ee1 的原文（沒確認時必須一字不差）；12/4 起「已刪除／已移出」一定帶「（原因：…）」（士軒「踢人刪文時一定要告知理由」）。
+// 81a9ee1 的原文（沒確認時必須一字不差）；12/4 起「已刪除／已移出」一定帶「（原因：…）」（維護者「踢人刪文時一定要告知理由」）。
 const OLD = {
   suspect: '⚠️ 反詐小幫手：「小明」的訊息疑似詐騙（規則甲），請管理員確認。',
   qr: '⚠️ 反詐小幫手：「小明」貼的截圖含外部 LINE 群組／好友 QR code，疑似引流，請管理員確認。',
@@ -379,7 +379,7 @@ test('D6. stock-lure-99：沒權限但 policy.mention=false → 不 @；mentionE
   assert.ok(!(sends99(ex, 'cB')[0].mentions ?? []).some((m) => m.userId === 'pAdm'));
 });
 
-// ── 12/2 22:59 Grok Bot 裁：9.9 分確認五類用語＋刪文失敗「請管理員處理」──
+// ── 12/2 22:59 審查者 裁：9.9 分確認五類用語＋刪文失敗「請管理員處理」──
 function makeHr9() {
   const ctx = vm.createContext({
     newcomerNotice: () => false, // 12/31 規則 2 的中性說法，另有測試

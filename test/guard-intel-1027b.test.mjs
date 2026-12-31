@@ -20,7 +20,7 @@ test("10/27b 賣貨便：防詐提醒、這是詐騙嗎、白名單、雙模型 
 });
 test("10/27b 色情應召轉假平台：收費＋情色或加 TG／LINE；保證金不能單獨觸發", () => {
   for (const t of ["外約妹妹 先繳會員費 加line:abc123", "要見面請先買約會卡，加我賴", "解鎖照片只要遊戲點數 telegram 聯絡", "約砲要先付保證金", "應召 車馬費先付"]) assert.ok(has(SEX_PLATFORM, t), t);
-  for (const t of ["請先繳保證金 加我line", "保證金退還流程", "會員費多少？", "遊戲點數哪裡買比較便宜", "派網要入金嗎 加好友教你", "加好友 一起入金"]) assert.equal(has(SEX_PLATFORM, t), false, t);
+  for (const t of ["請先繳保證金 加我line", "保證金退還流程", "會員費多少？", "遊戲點數哪裡買比較便宜", "Pionex要入金嗎 加好友教你", "加好友 一起入金"]) assert.equal(has(SEX_PLATFORM, t), false, t);
 });
 test("10/27b 色情假平台：防詐提醒引用字眼、白名單、雙模型 OK 不算", () => {
   assert.equal(has(SEX_PLATFORM, "提醒大家小心詐騙：外約要你繳認證金、解凍金都是假的", unsure), false);

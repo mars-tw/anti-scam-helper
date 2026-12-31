@@ -1,4 +1,4 @@
-// 11/23 自動反思提案 2（Grok Bot 准離線寫，未部署）：送模型前把文字整理成合法 Unicode。
+// 11/23 自動反思提案 2（審查者 准離線寫，未部署）：送模型前把文字整理成合法 Unicode。
 // 截斷不切半個代理對／emoji 組合；移除落單代理字元；送出的 JSON 本文不含落單的 \uD8xx 跳脫。全部假資料，不連外網。
 import { test } from "node:test";
 import assert from "node:assert/strict";

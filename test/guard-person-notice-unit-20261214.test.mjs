@@ -1,4 +1,4 @@
-// 士軒 12/14「同一人只提醒一次、同社群子群不重複標註、只發一次踢人回應」：person-notice.mjs 純函式／狀態單元測試（全假資料）。
+// 維護者 12/14「同一人只提醒一次、同社群子群不重複標註、只發一次踢人回應」：person-notice.mjs 純函式／狀態單元測試（全假資料）。
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -93,7 +93,7 @@ test('存檔：600、重啟讀回仍擋；壞檔、太舊、未來時間當沒�
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// 12/14 第三則（士軒「如果沒有權限 那就一定要@管理員 +詐騙者」）：先前那則沒 @ 管理員（能踢人的群的一般通知），
+// 12/14 第三則（維護者「如果沒有權限 那就一定要@管理員 +詐騙者」）：先前那則沒 @ 管理員（能踢人的群的一般通知），
 // 這次是沒權限／踢不掉要管理員處理 → 再准一則（只准一次）。
 test('沒權限補發：先前一般通知沒 @ 管理員 → 沒權限的通知再准一則；發過之後照擋；踢過照樣全擋', () => {
   const now = clock();

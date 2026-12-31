@@ -21,7 +21,7 @@ test("10/27 投顧引流：一般投資分享、主流網址、沒引流字眼�
     "投顧分析師一對一？聽起來怪怪的",
     `${AD}`,
     "分析師報告 https://example.org/report.pdf",
-    "派網網格教學 新手也能輕鬆跟隨 https://www.pionex.com/zh-TW/",
+    "Pionex網格教學 新手也能輕鬆跟隨 https://www.pionex.com/zh-TW/",
     "分析師一對一 https://www.tradingview.com/chart/abc",
   ]) assert.equal(has(t), false, t);
 });

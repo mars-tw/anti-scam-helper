@@ -1,4 +1,4 @@
-// 11/29 Grok Bot 准（P2 同分支）：短網址展開日誌留「可重開短網址＋落地頁標題」（遮罩），只加日誌欄位。
+// 11/29 審查者 准（P2 同分支）：短網址展開日誌留「可重開短網址＋落地頁標題」（遮罩），只加日誌欄位。
 // 全部假網址／假 ID。
 import { test } from "node:test";
 import assert from "node:assert/strict";

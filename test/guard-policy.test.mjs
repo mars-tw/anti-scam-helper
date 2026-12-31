@@ -71,7 +71,7 @@ test("冒名比對只在同一社群：本人（同 id 或本身是管理員）�
 test("英文冒名要比字界：gemini 類暱稱不命中 Mini；真冒名仍命中；中文名行為不變", () => {
   const norm = (s) => String(s ?? "").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}\p{C}\p{M}\u115F\u1160\u3164\uFFA0]/gu, "");
   // 虛構暱稱：長單字吃到英文子字串 → 不命中
-  for (const nick of ["gemini誤一生", "Gemini某某", "minimax助手", "adminmini", "xminiy"]) {
+  for (const nick of ["gemini愛好者", "Gemini某某", "minimax助手", "adminmini", "xminiy"]) {
     assert.equal(looksLike(norm(nick), norm("Mini")), false, nick);
   }
   // 真冒名仍命中
@@ -84,7 +84,7 @@ test("英文冒名要比字界：gemini 類暱稱不命中 Mini；真冒名仍�
   // 中文名維持 includes（加料／截短 ≥4 且占六成）
   assert.equal(looksLike(norm("阿明老師客服"), norm("阿明老師")), true);
   assert.equal(looksLike(norm("測試小隊"), norm("測試小隊長")), true);
-  assert.equal(containsNameToken("gemini誤一生", "mini"), false);
+  assert.equal(containsNameToken("gemini愛好者", "mini"), false);
   assert.equal(containsNameToken("管理員mini", "mini"), true);
 });
 
@@ -290,7 +290,7 @@ test("冒充群主：暱稱含社群名稱裡的品牌名就算；通用片段�
   assert.equal(impersonatesBrand(norm("測試小隊長.-Ann"), segs, looks), "測試小隊長");
   assert.equal(impersonatesBrand(norm("小明"), segs, looks), undefined);
   assert.deepEqual(brandSegments("交流區1｜示範交易小天地", norm).map((s) => s.name), ["示範交易小天地"]);
-  assert.deepEqual(brandSegments("🐻示範福利社—交流群", norm).map((s) => s.name), ["🐻示範福利社"]);
+  assert.deepEqual(brandSegments("🎈示範福利社—交流群", norm).map((s) => s.name), ["🎈示範福利社"]);
   assert.deepEqual(brandSegments("", norm), []);
 });
 

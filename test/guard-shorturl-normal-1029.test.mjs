@@ -1,6 +1,6 @@
 // 10/29：短網址展開結果分類（unresolved≠normal）＋中繼頁跟 og:url。
 // 不 drop「短網址」分數；改寫 decideText 照舊；計分依改寫後（或未改寫）本文。
-// 全部假 ID／假網域；測踢人群、非踢人群、Hao0321 只警告三群。
+// 全部假 ID／假網域；測踢人群、非踢人群、Tao0456 只警告三群。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -102,7 +102,7 @@ test("短網址跳釣魚頁：原文仍保留短網址分；outcome 不 drop；�
   assert.ok(score({}, original).names.includes("短網址"));
 });
 
-test("三種群：unresolved 短網址仍可通知；踢人條件不變（踢人／非踢人／Hao0321）", () => {
+test("三種群：unresolved 短網址仍可通知；踢人條件不變（踢人／非踢人／Tao0456）", () => {
   const scope = {
     excludeChats: ["cBear"],
     learnOnly: new Set(["cLearn"]),

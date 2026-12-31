@@ -4,7 +4,7 @@
 
 LINE 群組與社群的反詐騙機器人，以 LINE.js 為基礎修改。
 
-> **本版本為修改版（fork）**，由 **TW_MARS（阿軒割割）** 修改自 [JS-PACKAGE/LINE.js](https://github.com/JS-PACKAGE/LINE.js)（Apache-2.0），新增 LINE 群組／社群的**反詐守衛與小助手**。原作者不為本修改版負責。
+> **本版本為修改版（fork）**，由 **TW_MARS** 修改自 [JS-PACKAGE/LINE.js](https://github.com/JS-PACKAGE/LINE.js)（Apache-2.0），新增 LINE 群組／社群的**反詐守衛與小助手**。原作者不為本修改版負責。
 >
 > **修改內容**
 > - 機器人 API 新增 `member:remove`（移除已顯示訊息的寄件者，社群可一併刪除訊息）與 `media:fetch`（取得圖片訊息供讀取 QR code），由 `config.yaml` 的 `api.moderation` 開啟，預設關閉。修改檔案：`src/config.ts`、`src/line/provider.ts`、`src/ws/hub.ts`、`src/ws/protocol.ts`、`src/ws/requests.ts`、`test/config.test.mjs`、`test/hub.test.mjs`、`config.example.yaml`、`AGENTS.md`、`SECURITY.md`、`package.json`、`.gitignore`。
@@ -30,7 +30,7 @@ LINE 群組與社群的反詐騙機器人，以 LINE.js 為基礎修改。
 2. `git clone https://github.com/mars-tw/anti-scam-helper.git && cd anti-scam-helper && npm install && npm run build && npm install --prefix guard`。
 3. 要用代理的話**登入前**先設好；`npm start` 後 `npm run cli -- login`，用手機掃終端機上的 QR 並輸入 PIN（QR 與 PIN 只顯示在終端機，不寫入檔案；終端機畫不出 QR 時改用網頁登入，見 [guard/DEPLOY.md](guard/DEPLOY.md)）。
 4. `config.yaml` 設 `api.enabled: true`、`api.chats`、`api.moderation: true`，重啟後 `npm run -s cli -- token --yes` 產生 Token。
-5. 複製 `guard/guard.config.*.example.json` 成 `guard/guard.config.json`；可設分層巡邏（地端模型初篩＋OpenAI 相容／Responses 端點覆核）、`linkAllow` 自家群連結白名單、依群分開的管理員通知、只回 @。
+5. 複製 `guard/guard.config.*.example.json` 成 `guard/guard.config.json`；可設分層巡邏（地端模型初篩＋OpenAI 相容／Responses 端點覆核）、`linkAllow` 自家群連結白名單、依群分開的管理員通知、只回 @。**白名單預設全部是空的**：複製 `guard/allowlists.example.json` 成 `guard/allowlists.json`，填你們群常用的安全網站（見 [guard/README.md](guard/README.md)「白名單」）。
 6. **先 `dryRun: true` 試跑**，確認沒有誤判再開踢人；用 `ecosystem.config.example.cjs` 交給 pm2 常駐，`pm2 save && pm2 startup` 開機自動啟動。
 
 **快速導覽**：[安裝與啟動](#安裝與啟動)｜[管理腳本](#管理腳本)｜[設定](#設定)｜[機器人 API](#機器人-apiapiws)｜[終端機介面（CLI）](#終端機介面cli)｜[版本更新](#版本更新)｜[安全政策](SECURITY.md)
@@ -416,4 +416,4 @@ npm run update -- --verify      # 更新前額外要求最新 tag 通過 git ver
 
 本作品 **LINE.js** 採 **Apache-2.0**，以根目錄 [LICENSE](LICENSE) 為準。消費套件 **@evex/linejs** 與 **@evex/linejs-types** 採 **MIT**，其授權獨立於本作品，詳見 [上游授權](https://github.com/evex-dev/linejs/blob/v3.4.2/LICENSE)。本倉庫僅供 clone，不發布 npm／JSR 套件。
 
-本修改版的修改部分與 `guard/` 由 TW_MARS（阿軒割割）於 2026 年撰寫，同樣採 **Apache-2.0**。`guard/` 使用的套件：ws、pngjs、omggif（MIT）、jsqr（Apache-2.0）、jpeg-js（BSD-3-Clause），授權各自獨立。
+本修改版的修改部分與 `guard/` 由 TW_MARS於 2026 年撰寫，同樣採 **Apache-2.0**。`guard/` 使用的套件：ws、pngjs、omggif（MIT）、jsqr（Apache-2.0）、jpeg-js（BSD-3-Clause），授權各自獨立。

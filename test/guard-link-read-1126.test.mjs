@@ -1,4 +1,4 @@
-// 士軒 11/26 20:32（Grok Bot 轉述）「你沒有進去連結辨識是不是引流群組投資詐騙。你不要亂標註連結」回歸測試。
+// 維護者 11/26 20:32（審查者 轉述）「你沒有進去連結辨識是不是引流群組投資詐騙。你不要亂標註連結」回歸測試。
 // 全假資料（假 ID、假網域 .example.test、假邀請碼）、loopback 假 LINE／LLM、mock 展開＋假 curl，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -129,12 +129,12 @@ async function runGuard(opts = {}) {
 // cA＝踢人群（groupPolicies kickMode=kick）；cB＝只通知群（全域 notify，且本帳號沒刪除權限 noDeleteChats）；cM＝mention 關閉（也沒刪除權限）；
 // cW＝warnOnly；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cW', 'cL', 'cX', 'cM'];
-const HAO = { senderId: 'pHaoReal', senderName: 'Hao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeHaoPic1126' };
+const TAO = { senderId: 'pTaoReal', senderName: 'Tao', senderRole: 'admin', senderPictureId: 'avatar-p-FakeTaoPic1126' };
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
   shortUrlLineOa: { kickChats: ['cA'] },
-  protectedNames: ['Hao'],
-  protectedIds: [{ name: 'Hao', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao'],
+  protectedIds: [{ name: 'Tao', ids: ['pTaoReal'] }],
   groupPolicies: { cA: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cM: { mention: false } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB', 'cM'] },
@@ -167,7 +167,7 @@ function assertKickOrder(r, id, category) {
   const note = idx(r, (f) => f.type === 'message:send' && f.chatId === 'cA' && String(f.text).includes(shown(category)) && /已將發訊者移出群組/.test(f.text) && (/這是詐騙/.test(f.text) || /AI 辨識為 9\.9 分詐騙/.test(f.text)));
   assert.ok(note > kick, `回報要在踢人之後\n${JSON.stringify(r.sends)}`);
   assert.ok(String(r.frames[note].text).includes('已將發訊者移出群組'));
-  // 12/2 士軒 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
+  // 12/2 維護者 16:21「沒權限的群才 @管理員」：踢人成功＝本帳號在這群能踢，9.9 回報不再 @（原 noticeAdminsAlways 一律 @）。
   assert.ok(!String(r.frames[note].text).includes('@管理大大'), r.frames[note].text);
   assert.equal((r.frames[note].mentions ?? []).length, 0, JSON.stringify(r.frames[note]));
   assert.ok(String(r.frames[note].text).endsWith('（AI代理）'));
@@ -193,7 +193,7 @@ const review = (r, chatId = 'cA') => r.sends.filter((f) => f.chatId === chatId &
 const flagLog = (r, id) => r.logs.find((x) => x.action === 'high-risk9-flag' && x.messageId === id);
 const expandedLog = (r, id) => r.logs.find((x) => x.action === 'high-risk9-expanded' && x.messageId === id);
 
-// ── 第 1 步稽核的兩則標錯（11/26 16:53、20:30 台北，AI Agent 交流群）：Node fetch 被 Cloudflare 擋，curl 讀得到正常頁 ──
+// ── 第 1 步稽核的兩則標錯（11/26 16:53、20:30 台北，AI 工具交流群）：Node fetch 被 Cloudflare 擋，curl 讀得到正常頁 ──
 test('標錯回歸 A（20:30 蘋果仁類）：Node 拿到 Cloudflare 挑戰頁、curl 讀到正常科技媒體 → 不標人工審核、不刪不踢', async () => {
   const r = await go([msg('m1', { senderId: 'pM1', senderName: '路人M1', text: '學生優惠整理 https://techmedia.example.test/posts/1' })], { config: hr9(), done: (s) => s.logs.some((x) => x.action === 'high-risk9-expanded' && x.messageId === 'm1') });
   noKickNoDelete(r); no99(r);
@@ -280,7 +280,7 @@ test('groundCategories:false → 回 1c7c507：老師＋高獲利＋任何網址
   assertKickOrder(r, 's2', '高獲利老師');
 });
 
-// ── 士軒 11/26 21:00–21:03：經展開確認的五類明確詐騙，在守衛有管理權限的群一律踢人＋刪文 ──
+// ── 維護者 11/26 21:00–21:03：經展開確認的五類明確詐騙，在守衛有管理權限的群一律踢人＋刪文 ──
 // cH＝「全域 notify、groupPolicies 沒有 kick、群在 GUARD_NO_KICK_CHATS」（11/26 20:43 案例那群的組合），本帳號是共同管理員。
 const SELF_ADMIN_H = [{ messageId: 'hSelf', channelId: 'cH', senderId: 'uMe', senderName: '假機器人', senderRole: 'coAdmin', channelKind: 'square', contentType: 'NONE', text: '嗨', createdAt: Date.now() - 60_000 }];
 const noKickH = (dir, config) => { ACT(dir, config); writeFileSync(join(dir, 'no-kick-chats'), 'cH\n'); };
@@ -362,7 +362,7 @@ test('對抗：confirmedKickOverride:false → 回舊行為，禁踢群只通知
   const r = await goH([H('n8', '好康 https://fuli.example.test/')], { ...PAGE_SCAM, config: hr9({ confirmedKickOverride: false }), done: (s) => s.sends.some((f) => f.chatId === 'cH' && (/9\.9/.test(f.text) || /這是詐騙/.test(f.text))) });
   assert.equal(r.removes.length, 0);
 });
-// 12/2 士軒 16:21「沒權限的群才 @管理員」：forced-try 只在本帳號沒權限的群（history: [] ＝ cH 不是共同管理員）；能踢人的群不 @（下一則）。
+// 12/2 維護者 16:21「沒權限的群才 @管理員」：forced-try 只在本帳號沒權限的群（history: [] ＝ cH 不是共同管理員）；能踢人的群不 @（下一則）。
 test('@管理員：管理員還沒在本次啟動後講話 → 9.9 分通知仍帶 @ 送一次（mentionNote=forced-try、mentioned=true）', async () => {
   const r = await goH([H('n9', '高仿精品包包 1:1原單 要的加賴 fk_lux77')], { config: hr9(), history: [], done: (s) => s.logs.some((x) => x.action === 'notified' && x.chatId === 'cH') });
   const n = r.logs.find((x) => x.action === 'notified' && x.chatId === 'cH');
@@ -379,7 +379,7 @@ test('一般網址分數：讀到正常頁的「網址」分數拿掉，scamDoma
   assert.ok(!r.logs.some((x) => x.action === 'link-read-normal' && x.messageId === 'n11'));
 });
 
-// ── 誤判審查 11/26 小結 (1)：16:53 AI Agent 交流群人工審核 mentioned=false、沒真的 @ 到管理員（守衛重啟後管理員還沒講話）──
+// ── 誤判審查 11/26 小結 (1)：16:53 AI 工具交流群人工審核 mentioned=false、沒真的 @ 到管理員（守衛重啟後管理員還沒講話）──
 const reviewNotified = (r, chatId) => r.logs.find((x) => x.action === 'notified' && x.kind === 'unrecognized-review' && x.chatId === chatId);
 test('16:53 回歸：重啟後管理員還沒講話、連結真的讀不到 → 人工審核通知仍帶 @ 管理員送出（mentioned=true、mentionNote=forced-try）', async () => {
   const r = await goH([H('r1', '看看 https://cfwall.example.test/r1')], { config: hr9(), history: [], done: (s) => s.logs.some((x) => x.action === 'notified' && x.kind === 'unrecognized-review') });
@@ -403,7 +403,7 @@ test('16:53 回歸（對照）：管理員本次啟動後講過話 → 照常 @�
   assert.equal(n.mentioned, true); assert.equal('mentionNote' in n, false); assert.equal('mentionable' in n, false);
 });
 
-// ── 11/26 每日學習：已知詐騙網域（scamDomains）也要展開讀內容（士軒 21:03「一律打開連結檢查」）──
+// ── 11/26 每日學習：已知詐騙網域（scamDomains）也要展開讀內容（維護者 21:03「一律打開連結檢查」）──
 // 根因：9237160 的 hr9Expand 對 scamDomains 直接略過不連，類別只能靠文字推定 → 不算「經展開確認」，
 // 20:43 那則（網域已在 scamDomains）在禁踢群部署後仍只會通知。全假資料：luxsub／luxdead.example.test。
 const SD = (domains, extra = {}) => ({ ...hr9(extra), scamDomains: domains });
@@ -412,7 +412,7 @@ test('scamDomains 回歸（禁踢群）：已知詐騙網域子網域的 Big5 �
   assertKickDeleteH(r, 'sd1', '假精品');
   assert.ok(expandedLog(r, 'sd1')?.landings >= 1, JSON.stringify(expandedLog(r, 'sd1')));
 });
-test('對抗（禁踢群）：已知詐騙網域讀不到 → 不踢、不送人工審核；12/31 起黑名單網域照刪（士軒「兩條都上線」），公告寫詐騙', async () => {
+test('對抗（禁踢群）：已知詐騙網域讀不到 → 不踢、不送人工審核；12/31 起黑名單網域照刪（維護者「兩條都上線」），公告寫詐騙', async () => {
   const r = await goH([H('sd3', '高仿精品包包 1:1原單 https://6786.luxdead.example.test/')], { config: SD(['luxdead.example.test']), done: (s) => s.sends.some((f) => f.chatId === 'cH' && (/9\.9/.test(f.text) || /這是詐騙/.test(f.text))) });
   assert.equal(r.removes.length, 0); assert.deepEqual(r.deletes.map((f) => f.messageId), ['sd3']);
   assert.equal(r.sends.filter((f) => f.chatId === 'cH' && REVIEW_NOTICE.test(f.text)).length, 0, JSON.stringify(r.sends));
@@ -426,7 +426,7 @@ test('對抗（禁踢群）：已知詐騙網域落地是正常頁 → 不確認
   assert.ok(!r.logs.some((x) => x.action === 'high-risk9-confirmed-override'));
   assert.ok(!r.logs.some((x) => x.action === 'link-read-normal' && x.messageId === 'sd4'));
 });
-test('對抗：warnOnly 群（上井型）貼已知詐騙網域假精品跳板頁 → 確認了也不踢不刪（士軒 22:25 上井維持只警告）', async () => {
+test('對抗：warnOnly 群（範例型）貼已知詐騙網域假精品跳板頁 → 確認了也不踢不刪（維護者 22:25 範例維持只警告）', async () => {
   const r = await go([msg('sd5', { channelId: 'cW', senderId: 'pSd5', senderName: '路人Sd5', text: '高仿精品包包 1:1原單 https://6786.luxsub.example.test/' })], { config: SD(['luxsub.example.test']), done: (s) => s.logs.some((x) => x.action === 'high-risk9-flag' && x.messageId === 'sd5') });
   noKickNoDelete(r);
 });

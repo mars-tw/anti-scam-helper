@@ -50,9 +50,7 @@
       "管理員不會私訊要錢、要帳號密碼、要驗證碼，也不會推薦投資群或老師帶單。",
       "在群組貼 LINE 邀請連結或 QR code 引流的人會被自動移除。"
     ],
-    "allowedLinkDomains": [
-      "165.npa.gov.tw"
-    ],
+    "allowedLinkDomains": [],
     "refusal": "這個我沒辦法幫忙喔🙏 我只回答社群相關的問題和防詐騙問題。"
   },
   "qr": {

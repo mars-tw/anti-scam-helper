@@ -1,9 +1,9 @@
-// 士軒 11/27 07:25（Grok Bot 轉）「applealmond.com 和 mobileai.net 列為安全網站」：只放完整主機名。Grok Bot 11/27 08:03 裁定另加 www.applealmond.com、www.mobileai.net。全假資料，不連網。
+// 維護者 11/27 07:25（審查者 轉）「applealmond.com 和 mobileai.net 列為安全網站」：只放完整主機名。審查者 11/27 08:03 裁定另加 www.applealmond.com、www.mobileai.net。全假資料，不連網。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BENIGN_EXACT_HOSTS, DEFAULT_BENIGN_DOMAINS, benignUrlPattern, makeRuleScorer } from '../guard/rules.mjs';
 
-const HOST_LIST = ['github.com', 'aisns.evitina.tw', 'pttstock.live'];
+const HOST_LIST = ['github.com', 'site-a.member.example', 'site-b.example'];
 const LISTS = [['預設清單', undefined], ['主機 config 自訂 benignDomains（不含這兩站）', HOST_LIST]];
 const hit = (text, list) => { const re = benignUrlPattern(list); re.lastIndex = 0; return re.test(text); };
 const hasUrlRule = (list, text) => makeRuleScorer(list)({}, `看這篇 ${text}`).names.includes('網址');
@@ -17,7 +17,7 @@ test('只加四個完整主機名（含明確加上的 www.），而且沒有進
 const GOOD = [
   'https://applealmond.com/', 'https://applealmond.com/2026/11/26/x?a=1#t', 'http://applealmond.com', 'applealmond.com/x', 'HTTPS://APPLEALMOND.COM/X',
   'https://mobileai.net/', 'https://mobileai.net/archives/1', 'mobileai.net', 'https://applealmond.com:443/x',
-  // Grok Bot 11/27 08:03：兩個 www. 完整主機名也放行
+  // 審查者 11/27 08:03：兩個 www. 完整主機名也放行
   'https://www.applealmond.com/', 'https://www.applealmond.com/2026/11/26/x?a=1#t', 'http://www.applealmond.com', 'www.applealmond.com/x', 'HTTPS://WWW.APPLEALMOND.COM/X',
   'https://www.mobileai.net/', 'https://www.mobileai.net/archives/1', 'www.mobileai.net', 'https://www.applealmond.com:443/x',
 ];
@@ -56,8 +56,8 @@ for (const [label, list] of LISTS) {
 test('既有萬用清單行為不變（github.com 子網域照舊放行、仿冒照舊不放）', () => {
   assert.ok(hit('https://gist.github.com/x'));
   assert.ok(!hit('https://github.com.evil.tld/x'));
-  assert.ok(hit('https://aisns.evitina.tw/x', HOST_LIST));
-  assert.ok(!hit('https://evitina.tw/x', HOST_LIST));
+  assert.ok(hit('https://site-a.member.example/x', HOST_LIST));
+  assert.ok(!hit('https://member.example/x', HOST_LIST));
 });
 test('明確傳空的 exactHosts → 回到舊行為（四個主機都不放行）', () => {
   const re = benignUrlPattern(undefined, []);

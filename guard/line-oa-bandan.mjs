@@ -1,9 +1,10 @@
-// 士軒 11/4 20:26：詐騙「帶單老師」LINE@／官方帳號引流。
+// 維護者 11/4 20:26：詐騙「帶單老師」LINE@／官方帳號引流。
 // 辨識：LINE@ 形式（@ID、lin.ee、page.line.me、line.me/R/ti/p/@、官方帳號分享卡／截圖）＋老師／帶單／跟單語意＋投資語境。
-// 處置：永不踢；刪文看設定（預設關＝只通知；Hao0321／warnOnly／excludeChats／learnOnly 不刪）。
+// 處置：永不踢；刪文看設定（預設關＝只通知；Tao0456／warnOnly／excludeChats／learnOnly 不刪）。
 // 刪文超出現行 10/26「一般連結只評分」：獨立開關 bandanLineOa.deleteMessage，預設 false。
 // 交易所官方：查證過的 LINE@ ID／page 路徑才白名單；品牌名不夠放行。品牌＋跟單教學、無私人老師帶單語意 → 不判詐騙。
 
+import { allow, allowRegex } from "./allowlists.mjs";
 import { fetchPageSafe } from "./shop.mjs";
 
 export const BANDAN_LINE_OA = "帶單老師 LINE@／官方帳號引流";
@@ -29,13 +30,13 @@ export const BANDAN_TEACHER = /帶單|喊單|老師帶|投顧老師|操盤老師
 export const GENDAN = /跟單/;
 
 /** 查證過的交易所官方 LINE@（比照 47bf1ae 官方網域清單：只放有公開證據的）。
- * 2026-11-04：Pionex 派網 page.line.me/021gojrr（Verified）。
+ * 2026-11-04：Pionex page.line.me/021gojrr（Verified）。
  * Binance／Bybit／OKX：公開資料未見穩定可查證的台灣 LINE@ ID，故不列入；改依品牌＋跟單教學軟放行。 */
-export const OFFICIAL_EXCHANGE_LINE_OA = [
-  { brand: "pionex", ids: ["021gojrr"], note: "https://page.line.me/021gojrr Verified 2026-11-04" },
-];
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const OFFICIAL_EXCHANGE_LINE_OA = Object.freeze(allow("officialLineOa").filter((x) => Array.isArray(x?.ids)));
 
-export const EXCHANGE_BRAND = /幣安|binance|bybit|派網|pionex|okx|歐易/i;
+// 放行名單預設是空的；要加自己的請寫在 guard/allowlists.json（見 guard/README.md「白名單」）。
+export const EXCHANGE_BRAND = allowRegex("copyTeachBrands");
 
 /** 交易所「跟單交易教學／功能」用語（正常產品介紹，不是私人帶單老師）。 */
 export const EXCHANGE_COPY_TEACH = /跟單(?:交易)?(?:教學|功能|說明|介紹|怎麼用|攻略|指南|設定)|(?:教學|介紹|說明|攻略).{0,10}跟單|官方.{0,8}跟單|跟單交易/i;
@@ -46,7 +47,7 @@ export const PRIVATE_TEACHER_LURE = /老師帶|帶單老師|跟單老師|投顧�
 const ANTI_WARN = /(?:疑似|可能是?|小心|注意|提醒|警告|防範|謹防).{0,10}(?:詐騙|假)|是詐騙嗎|是不是詐騙|165/i;
 
 /** 投資語境（無 magento 誤植）。 */
-export const HAS_INVEST_CTX = /幣|股|合約|期貨|交易|投資|獲利|操盤|投顧|加密|btc|eth|虛擬|外匯|黃金|大盤|明牌|報牌|喊單|帶單|老師|跟單|幣安|幣圈|派網|bybit|okx|pionex|歐易|binance/i;
+export const HAS_INVEST_CTX = /幣|股|合約|期貨|交易|投資|獲利|操盤|投顧|加密|btc|eth|虛擬|外匯|黃金|大盤|明牌|報牌|喊單|帶單|老師|跟單|幣安|幣圈|bybit|okx|pionex|歐易|binance/i;
 
 /** 從文字／QR 抽出可能的 LINE@ ID（小寫、去 @）。 */
 export function extractLineOaIds(text = "", qrContent = "") {
@@ -141,7 +142,7 @@ export function isBandanLineOa(text = "", { qrContent, contextText = "", protect
 
 /**
  * 處置：永不踢。
- * deleteMessage 預設 false（Grok Bot 審 2876d68：先只通知）。
+ * deleteMessage 預設 false（審查者 審 2876d68：先只通知）。
  * warnOnly／learnOnly／excludeChats／不能刪 → 不刪。
  */
 export function bandanLineOaAction({
@@ -157,7 +158,7 @@ export function bandanLineOaAction({
   if (learnOnly) return { kick: false, delete: false, notice: false, reason: "learn-only" };
   if (warnOnly) return { kick: false, delete: false, notice: true, reason: "warn-only" };
   if (excludeChat) return { kick: false, delete: false, notice: true, reason: "kick-scope-excluded" };
-  // 士軒 11/5 19:57–19:59：「必須要踢的這種詐騙就給我踢掉」。該群走踢人模式＋過 strong-gate（有效分數≥6 且強特徵）
+  // 維護者 11/5 19:57–19:59：「必須要踢的這種詐騙就給我踢掉」。該群走踢人模式＋過 strong-gate（有效分數≥6 且強特徵）
   // ＋本帳號有權限（canDelete）＋發文者不受保護 → 走一般踢人流程（刪文＋移出）。
   if (kick && strong && canDelete && !protectedSender) return { kick: true, delete: true, notice: true, reason: "kick" };
   if (deleteMessage && canDelete) return { kick: false, delete: true, notice: true, reason: "delete-and-notify" };

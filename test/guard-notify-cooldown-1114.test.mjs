@@ -1,4 +1,4 @@
-// 反詐 11/14 22:18（Grok Bot 交辦）：冷卻期間暫停通知重送、冷卻後補送一次（假資料、原始碼守門，不連網）。
+// 反詐 11/14 22:18（審查者 交辦）：冷卻期間暫停通知重送、冷卻後補送一次（假資料、原始碼守門，不連網）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -310,6 +310,6 @@ test("原始碼：notify-cooldown.mjs 不碰刪除與踢人", () => {
 });
 
 test("原始碼：exchange-nolink.mjs 註解改為根因 R1", () => {
-  assert.ok(exchangeSrc.includes("// 反詐根因 R1（依士軒 11/14 11:52「漏刪的原因要學習」）：招人加當沖群／跟單的引流圖不算「沒連結的交易所截圖」"));
-  assert.ok(!exchangeSrc.includes("// 士軒 11/14 11:45–11:50：招人加當沖群"));
+  assert.ok(exchangeSrc.includes("// 反詐根因 R1（依維護者 11/14 11:52「漏刪的原因要學習」）：招人加當沖群／跟單的引流圖不算「沒連結的交易所截圖」"));
+  assert.ok(!exchangeSrc.includes("// 維護者 11/14 11:45–11:50：招人加當沖群"));
 });

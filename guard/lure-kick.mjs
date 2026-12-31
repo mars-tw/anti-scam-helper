@@ -1,4 +1,4 @@
-// 士軒 11/14 11:45–11:50：看圖引流／QR 判詐騙 → 刪文踢人，同人只標注一次、其餘同人留言靜默刪。
+// 維護者 11/14 11:45–11:50：看圖引流／QR 判詐騙 → 刪文踢人，同人只標注一次、其餘同人留言靜默刪。
 // 純函式／純狀態模組，無副作用；受保護者、learnOnly、excludeChats、權限與踢人閘由 guard.mjs 的 handleLureKick 處理。
 // 看圖三類：算力租賃投資引流、曬當沖獲利跟單引流（可 SCAM_WEAK）、一般看圖引流（只 SCAM、只刪不踢）。
 // 單獨的 LINE 截圖不算引流、單獨「短線」不算當沖、否定句段去掉、交易所跟單功能介面不算。
@@ -116,7 +116,7 @@ export class LureSenderState {
   }
 }
 
-// 士軒 11/27 10:13 本人點選（卡 t1418s5555）：「判成引流之後要怎麼刪？一般引流不連刪，確定詐騙才連刪 30 分鐘」。
+// 維護者 11/27 10:13 本人點選（卡 t1418s5555）：「判成引流之後要怎麼刪？一般引流不連刪，確定詐騙才連刪 30 分鐘」。
 // 看圖「一般引流」（lureNoKick）只刪那一則：不開 30 分鐘同人靜默刪名單、不往前連刪 10 分鐘內舊文。
 // 算力租賃／當沖跟單、QR 邀請、high-risk9 確定類別等「確定詐騙」照舊連刪。config.lureKick.generalChainDelete:true 可恢復舊行為。
 export function lureChainDeleteAllowed(flagged, cfg) {
@@ -124,9 +124,9 @@ export function lureChainDeleteAllowed(flagged, cfg) {
   return cfg?.generalChainDelete === true;
 }
 
-// 士軒 11/27 10:14 原話：「AI 工作流茶會的報名截圖，上面有『報名後加入 LINE 群組』的按鈕　這是群組發起的活動」。
-// 只在該群（Robin AI 週報群）；看圖理由有茶會／Portaly／報名／工作流特徵，且沒有任何強引流或詐騙訊號 → 放行：不刪、不通知、不開連刪。
-// Grok Bot 2026-11-29 10:43：真實群 ID 不放 git，Robin 群改由主機 config lureKick.eventAllowChats 指定；程式內建名單為空（沒設就不放行，較保守）。
+// 維護者 11/27 10:14 原話：「AI 工作流茶會的報名截圖，上面有『報名後加入 LINE 群組』的按鈕　這是群組發起的活動」。
+// 只在該群（範例電子報群）；看圖理由有茶會／Portaly／報名／工作流特徵，且沒有任何強引流或詐騙訊號 → 放行：不刪、不通知、不開連刪。
+// 審查者 2026-11-29 10:43：真實群 ID 不放 git，Robin 群改由主機 config lureKick.eventAllowChats 指定；程式內建名單為空（沒設就不放行，較保守）。
 export const EVENT_ALLOW_CHATS = Object.freeze([]);
 const EVENT_FEATURE = /茶會|portaly|報名|工作流/i;
 const EVENT_STRONG_CUE = /保證獲利|穩賺|帶單|跟單|明牌|算力|礦機|挖礦|當沖|飆股|投資|入金|充值|儲值|USDT|空投|紅包|老師|私訊|加好友|加賴|加\s*LINE|LINE\s*ID|@\s*ID|QR|掃碼|短網址|返利|回饋金/i;

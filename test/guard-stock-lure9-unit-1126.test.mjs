@@ -1,4 +1,4 @@
-// 士軒 11/26：stock-lure9 純函式單元測試（全假資料）。
+// 維護者 11/26：stock-lure9 純函式單元測試（全假資料）。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Lure9State, hasLineAtId, lure9Features, lure9Windows, lureNickname, stripMentions, STOCK_LURE9_SCORE, STOCK_LURE9_NOTICE_SCORE } from '../guard/stock-lure9.mjs';

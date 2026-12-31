@@ -96,12 +96,12 @@ test('enforcement gate：highRisk9Confirmed 只在呼叫端逐筆授權（except
   assert.equal(g.check(frame, { senderId: 'pAdm', highRisk9Confirmed: true }).reason, 'protected-id');
   assert.equal(mk({ kickExceptionOf: () => true, killSwitch: () => true }).check(frame, { senderId: 'pBad', highRisk9Confirmed: true }).reason, 'kill-switch');
 });
-test('PORN_STRONG 福利：福利片／福利姬／宅男福利算；「大大福利社」「員工福利」不算', async () => {
+test('PORN_STRONG 福利：福利片／福利姬／宅男福利算；「範例福利社」「員工福利」不算', async () => {
   const { hr9Categories } = await import('../guard/high-risk9.mjs');
   for (const t of ['免費看福利片 加LINE', '福利姬直播 私訊我', '宅男福利 https://x.example.test/']) assert.ok(hr9Categories(t, { nonBenignLink: true }).includes('色情'), t);
-  for (const t of ['🐻大大福利社—交流群 https://x.example.test/', '公司員工福利很好 https://x.example.test/', '福利社今天有新品 加我']) assert.ok(!hr9Categories(t, { nonBenignLink: true }).includes('色情'), t);
+  for (const t of ['🎈範例福利社—交流群 https://x.example.test/', '公司員工福利很好 https://x.example.test/', '福利社今天有新品 加我']) assert.ok(!hr9Categories(t, { nonBenignLink: true }).includes('色情'), t);
 });
-test('HR9_CONFIRMED_KICK 只有士軒 21:01 點名的五類（新群、假精品、色情福利、換群、投資群＝股票推薦群＋高獲利老師），不含假旅行團／假超商／假名人', async () => {
+test('HR9_CONFIRMED_KICK 只有維護者 21:01 點名的五類（新群、假精品、色情福利、換群、投資群＝股票推薦群＋高獲利老師），不含假旅行團／假超商／假名人', async () => {
   const { HR9_CONFIRMED_KICK } = await import('../guard/high-risk9.mjs');
   assert.deepEqual([...HR9_CONFIRMED_KICK].sort(), ['新群', '假精品', '色情', '換群', '股票推薦群', '高獲利老師'].sort());
 });

@@ -1,4 +1,4 @@
-// 網路模擬（僅供測試，資料全為假）：11/27 士軒 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」。
+// 網路模擬（僅供測試，資料全為假）：11/27 維護者 09:01「只要不符合詐騙特徵的群組也可以不踢不刪文」。
 // 沿用 net-mock-link-read-1126（假 DNS、假頁、假 LINE 邀請頁），另加一般群／五類群的假邀請頁與短網址。禁止真實外網。
 import './net-mock-link-read-1126.mjs';
 const og = (t, d) => new Response(`<html><head><title>LINE OPENCHAT</title><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"></head></html>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });

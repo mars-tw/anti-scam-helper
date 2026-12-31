@@ -1,4 +1,4 @@
-// 12/7（士軒「https://arena.ai/ 白名單」）
+// 12/7（維護者「https://arena.ai/ 白名單」）
 // 線上 12/7 09:01：成員貼 arena.ai（AI 模型評比站），主機打開被 Cloudflare 人機驗證擋住，守衛發「請人工看」＋@管理員；
 // 而且那則通知寫「短網址被擋住」——arena.ai 不是短網址（cf-challenge 原本一律用短網址那句）。
 // 1. arena.ai 加進內建白名單（rules.mjs DEFAULT_BENIGN_DOMAINS；主機設定檔的 benignDomains 另外加）；

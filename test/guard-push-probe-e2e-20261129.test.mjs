@@ -1,4 +1,4 @@
-// P2 端對端（Grok Bot 11/29 09:40 准離線開工）：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（一律回 SAFE）。
+// P2 端對端（審查者 11/29 09:40 准離線開工）：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（一律回 SAFE）。
 // 1. 即時訊息一直有在來（沒有靜默），某群單則漏推 → 探測找到、只對那一群快速補掃，不判停推。
 // 2. catchUp.probe=false → 不探測（對照，確認測試分得出來）。
 // 3. 疑似停推時不探測（加密補掃已涵蓋）；收到 message:edit／note:status 也算恢復；channels 不算。

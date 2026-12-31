@@ -1,4 +1,4 @@
-// 12/2 17:42 上井生魚片群 is.gd：短網址展開被 Cloudflare 挑戰頁擋住時，人工審核改寫「短網址被擋住，看不到會連到哪，請人工看」，並附上已偵測到的類別名。
+// 12/2 17:42 範例美食館群 is.gd：短網址展開被 Cloudflare 挑戰頁擋住時，人工審核改寫「短網址被擋住，看不到會連到哪，請人工看」，並附上已偵測到的類別名。
 // 只改用語；通知閘、分數、刪文、踢人、@ 規則不變。全假資料（假 ID、假網域、假暱稱）、loopback 假 LINE／LLM，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

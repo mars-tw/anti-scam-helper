@@ -33,7 +33,7 @@ test("對抗：看圖理由否定句（無 QR、無 LINE）不算 LINE@", () => 
   assert.equal(isBandanLineOa("老師帶單截圖，沒有 LINE 官方 QR", { vision: true }), false);
 });
 test("對抗：交易所官方跟單教學圖＋官方 QR → 不命中", () => {
-  assert.equal(isBandanLineOa("派網跟單交易教學，附 LINE 官方帳號 QR", { vision: true }), false);
+  assert.equal(isBandanLineOa("Pionex跟單交易教學，附 LINE 官方帳號 QR", { vision: true }), false);
 });
 test("對抗：商家穩賺優惠＋LINE 官方 QR → 不命中", () => {
   assert.equal(isBandanLineOa("雙11 穩賺優惠，掃 LINE 官方帳號 QR 領券", { vision: true }), false);
@@ -60,16 +60,16 @@ test("cooldown：刪文路徑不看通知有沒有送出（notifyThenAct 一律�
   assert.match(src, /action: "notify-skipped", reason: "cooldown", kind, chatId: entry\.chatId, messageId: entry\.messageId/);
 });
 
-// ---- 三種群：踢人群／非踢人群／Hao0321 只警告群 ----
-test("三種群處置：永不踢；只警告群、熊群、學習群不刪", () => {
+// ---- 三種群：踢人群／非踢人群／Tao0456 只警告群 ----
+test("三種群處置：永不踢；只警告群、D 群、學習群不刪", () => {
   for (const cfg of [{}, { deleteMessage: true }]) {
     const kickGroup = bandanLineOaAction({ ...cfg, canDelete: true });
     const normalGroup = bandanLineOaAction({ ...cfg, canDelete: true });
-    const hao = bandanLineOaAction({ ...cfg, warnOnly: true, canDelete: true });
+    const tao = bandanLineOaAction({ ...cfg, warnOnly: true, canDelete: true });
     const bear = bandanLineOaAction({ ...cfg, excludeChat: true, canDelete: false });
     const learn = bandanLineOaAction({ ...cfg, learnOnly: true });
-    for (const a of [kickGroup, normalGroup, hao, bear, learn]) assert.equal(a.kick, false);
-    assert.equal(hao.delete, false); assert.equal(hao.notice, true);
+    for (const a of [kickGroup, normalGroup, tao, bear, learn]) assert.equal(a.kick, false);
+    assert.equal(tao.delete, false); assert.equal(tao.notice, true);
     assert.equal(bear.delete, false); assert.equal(learn.delete, false); assert.equal(learn.notice, false);
     assert.equal(kickGroup.delete, cfg.deleteMessage === true);
   }
@@ -87,7 +87,7 @@ test("對抗：一般分享推薦老師的課程（無 LINE@）不命中；一�
   assert.equal(isBandanLineOa("台股今天大漲，記帳 App 官方 https://line.me/R/ti/p/@fakeshop1"), false);
 });
 test("對抗：交易所官方 LINE@ 白名單、品牌跟單教學不受推薦老師字樣影響之外仍放行", () => {
-  assert.equal(isBandanLineOa("派網官方 LINE@ 跟單交易教學 https://page.line.me/021gojrr"), false);
+  assert.equal(isBandanLineOa("Pionex官方 LINE@ 跟單交易教學 https://page.line.me/021gojrr"), false);
 });
 test("isLineOaUrl：@ID／lin.ee／page.line.me 是；個人 ti/p/~ 與群組 ti/g 不是", () => {
   assert.equal(isLineOaUrl("https://line.me/R/ti/p/@fakeoa123"), true);

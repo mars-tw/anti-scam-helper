@@ -1,6 +1,6 @@
 // 11/10 規則：每次對方發出新訊息（新 messageId）就要照現行規則再標一次。
 // 同一則訊息（同 messageId）重複送達不得重複通知；踢人規則不放寬；QR 外部社群邀請只刪文、不踢。
-// Grok Bot 11/15 08:30 裁決後預設同人只標一次（notifyOnce）；T1/T2a/T3/T4 保留 notifyOnce 關閉時的 11/10 行為，新行為見 T16–T19。
+// 審查者 11/15 08:30 裁決後預設同人只標一次（notifyOnce）；T1/T2a/T3/T4 保留 notifyOnce 關閉時的 11/10 行為，新行為見 T16–T19。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import QRCode from 'qrcode';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
-// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// 12/14（維護者「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
 // @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
 // 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
 const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
@@ -168,7 +168,7 @@ async function runGuard(opts = {}) {
 // T1：自稱管理員兩則插空格假搬家＋短網址展開為別群邀請，兩則都要標，不踢
 test('T1 11/10 情形一：自稱管理員兩則插空格假搬家＋短網址展開為別群邀請 → 兩則都標，不踢', async () => {
   const r = await runGuard({
-    // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
+    // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
     // 11/27：假搬家＋展開成別群邀請屬五類，現在會刪＋踢（guard-impinvite-5cat-1127）；本測試驗「每則都標」，關掉五類開關。12/25 的冒名連人踢同樣關掉。
     config: { notifyOnce: { enabled: false }, highRisk9: { impersonationInviteFiveCategoryKick: false }, splitMove: { kickImpersonators: false } },
     live: [
@@ -189,7 +189,7 @@ test('T2a 11/10 情形二：自稱管理員兩則插空格假搬家（叫人私�
       msg('m2', { senderName: '管理員小美', text: SPACED + '還沒進新群的私我拿連結' }),
     ],
     // 沒有連結時，強特徵閘照現行規則不在群內發話；這裡比照 guard-e2e 的 runGuardLegacy 關掉總閘，只驗證「冷卻」這一段不再吞掉第二則。
-    // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
+    // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
     config: { outboundGate: { enabled: false }, notifyOnce: { enabled: false } },
   });
   assert.ok(flaggedTimes(r, 'm1') >= 1, 'm1 應被標記');
@@ -222,7 +222,7 @@ test('T2b 短網址展開失敗：第二則與第一則處置一致（不因冷�
 // T3：同一短網址兩則（一般暱稱）都要標
 test('T3 同一短網址兩則（一般暱稱）都標', async () => {
   const r = await runGuard({
-    // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
+    // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
     config: { notifyOnce: { enabled: false } },
     live: [
       msg('m1', { text: '本群明天要刪除，請大家加入新群 1url.cz/TestBb2' }),
@@ -238,7 +238,7 @@ test('T3 同一短網址兩則（一般暱稱）都標', async () => {
 test('T4 收回再重發（同內容、新 messageId）仍要再標', async () => {
   const text = '請大家加入新群 https://line.me/ti/g2/ExtGroup1110';
   const r = await runGuard({
-    // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
+    // 審查者 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的 11/10 行為
     config: { notifyOnce: { enabled: false } },
     live: [msg('m1', { text }), msg('m2', { text })],
   });
@@ -281,8 +281,8 @@ test('T6 圖 QR 是別的社群邀請、覆核 SCAM：刪文＋標注、不踢�
 });
 
 // T7：圖 QR 緊跟在前一則 QR 之後（兩張別群邀請 QR）：兩張都刪、只標第一張、第二張靜默刪、不踢
-// 士軒 11/14 11:50 起同人只標一次（取代 11/10 本測試原預期：兩張都標）；該測試群沒有管理權限所以不踢。
-test('T7 圖 QR 緊跟在前一則 QR 之後（兩張別群邀請 QR）：兩張都刪、m1 標、m2 靜默刪（士軒 11/14 11:50 起同人只標一次）、不踢', async () => {
+// 維護者 11/14 11:50 起同人只標一次（取代 11/10 本測試原預期：兩張都標）；該測試群沒有管理權限所以不踢。
+test('T7 圖 QR 緊跟在前一則 QR 之後（兩張別群邀請 QR）：兩張都刪、m1 標、m2 靜默刪（維護者 11/14 11:50 起同人只標一次）、不踢', async () => {
   const png = await qrBase64('https://line.me/ti/g2/FakeGroup0001');
   const r = await runGuard({
     config: { qr: { enabled: true, kickOnConfirmed: false } },
@@ -457,7 +457,7 @@ test('T19 只標不刪群（noDeleteChats 類）：第二則只記錄不發', as
 });
 
 // T16b：同一發送者在 cA 連發兩則假旅行社群邀請，兩則都刪；僅第一則標注，第二則靜默刪除
-test('T16b 刪文群同人兩則假旅行社群邀請：兩則都刪，第一則標注、第二則靜默刪（Grok Bot 11/15 08:30 裁決）', async () => {
+test('T16b 刪文群同人兩則假旅行社群邀請：兩則都刪，第一則標注、第二則靜默刪（審查者 11/15 08:30 裁決）', async () => {
   const r = await runGuard({
     live: [
       msg('m1', { text: '幸福旅行社官方VIP會員群 誠邀加入，每月抽免費機票 https://line.me/ti/g2/FakeTravel1110' }),

@@ -1,4 +1,4 @@
-// 士軒 11/13 16:58／17:16：股票／名人新聞引流＋加賴暗號 整合測試。全假資料、loopback 假 LINE／LLM，不連外網。
+// 維護者 11/13 16:58／17:16：股票／名人新聞引流＋加賴暗號 整合測試。全假資料、loopback 假 LINE／LLM，不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 import { STOCK_LURE_NAME } from '../guard/stock-lure.mjs';
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from './hao-fixture.mjs';
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from './tao-fixture.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NET_MOCK = new URL('./fixtures/net-mock-shorturl-lineoa-1112.mjs', import.meta.url).href;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -252,7 +252,7 @@ test('o kill switch 開：0 刪 0 踢 0 send，日誌有 kill-switch 阻擋', as
   assert.ok(!hasLog(r, 'stock-lure-kick-exception'));
 });
 
-// ───────── 暖場文、無連結變體、誤判、Hao、learnOnly ─────────
+// ───────── 暖場文、無連結變體、誤判、Tao、learnOnly ─────────
 const summary = (x) => hasLog(x, 'warmup-summary');
 const warmups = (n, now, extra = {}) => Array.from({ length: n }, (_, i) => msg(`w${i + 1}`, { senderId: 'pSpam', senderName: '試機者', text: '1', createdAt: now - 80_000 + i * 4_000, ...extra }));
 const delCount = (r, id) => r.deletes.filter((d) => d.messageId === id).length + r.removes.filter((d) => d.messageId === id && d.deleteMessage).length;
@@ -386,7 +386,7 @@ for (const [label, text] of [
   ['提及他人', '@小明 台股今天好熱'],
   ['股市新聞無加賴暗號', '黃仁勳卸任了，台股明天怎麼看？'],
   ['一般團購私訊', '團購開跑，想要的私訊我「我要」'],
-  ['派網官方 LINE@', '飆股跟單教學 加賴 @021gojrr 傳【777】'],
+  ['Pionex官方 LINE@', '飆股跟單教學 加賴 @021gojrr 傳【777】'],
 ]) test(`p-vi 誤判：${label} → 0 刪 0 踢、無 stock-lure-flag`, async () => {
   const r = await run({ config: base(), setup: flagOn, done: () => true }, text);
   assert.equal(r.deletes.length, 0); noKick(r); assert.ok(!hasLog(r, 'stock-lure-flag'));
@@ -405,13 +405,13 @@ for (const [label, config, fields] of [
   noActions(r); assert.ok(!hasLog(r, 'stock-lure-flag')); assert.ok(!hasLog(r, 'warmup-deleted'));
 });
 
-test('p-vii Hao 群：不踢、只刪，stock-lure-kick-blocked recorded-kick-note', async () => {
-  const hao = HAO_NO_AUTO_KICK[0].chatId;
+test('p-vii Tao 群：不踢、只刪，stock-lure-kick-blocked recorded-kick-note', async () => {
+  const tao = TAO_NO_AUTO_KICK[0].chatId;
   const r = await run({
-    extraChannels: [hao],
-    config: { notify: { enabled: true, chats: ['cA', 'cB', hao], cooldownSeconds: 30, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 }, shortUrlLineOa: { kickChats: [hao] }, groupPolicies: haoPolicies({ [hao]: { kickMode: 'notify' } }) },
+    extraChannels: [tao],
+    config: { notify: { enabled: true, chats: ['cA', 'cB', tao], cooldownSeconds: 30, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 }, shortUrlLineOa: { kickChats: [tao] }, groupPolicies: taoPolicies({ [tao]: { kickMode: 'notify' } }) },
     setup: flagOn, done: deleted,
-  }, STOCK(), { channelId: hao });
+  }, STOCK(), { channelId: tao });
   assert.equal(r.removes.length, 0); assert.equal(r.deletes.length, 1);
   assert.ok(r.logs.some((x) => x.action === 'stock-lure-kick-blocked' && x.reason === 'recorded-kick-note'));
 });

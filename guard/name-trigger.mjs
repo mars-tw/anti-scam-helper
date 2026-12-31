@@ -58,7 +58,7 @@ export function makeNameMatcher(names, { botName = false } = {}) {
   return (text, mentions) => {
     const cleaned = maskOthers(toTraditional(stripQuotedAndMentions(text, mentions)).trim());
     if (!any.test(cleaned)) return false;
-    // 機器人專屬名字（例如守護貓的名字，不是真人名）：句首叫名字後面直接接指令也算（「喵嗚查詢…」）。
+    // 機器人專屬名字（例如守護貓的名字，不是真人名）：句首叫名字後面直接接指令也算（「小喵查詢…」）。
     if (botName && botLead.test(cleaned)) return true;
     return lead.test(cleaned) || greet.test(cleaned) || tail.test(cleaned) || second.test(cleaned);
   };

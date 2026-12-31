@@ -1,6 +1,6 @@
 // 10/30 晨會／情資：暗稱冒用群主（尾端空白、零寬／NBSP、暱稱寫成 @群主名）要穩定識別。
 // 只改善識別驗證，不新增踢人情境：尾端一般空白／純 @ 無 invisible → 不升級踢；
-// 三種群（踢人／非踢人／Hao0321 只警告）＋對抗（真群管、善意提問、路人暱稱）。
+// 三種群（踢人／非踢人／Tao0456 只警告）＋對抗（真群管、善意提問、路人暱稱）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { looksLike, containsNameToken } from "../guard/policy.mjs";
@@ -32,7 +32,7 @@ const baseKick = {
   review: "SCAM",
   excluded: false,
 };
-// 測試用假聊天室 id（對應踢人群／一般群／Hao0321 只警告三群／熊群／只學習）
+// 測試用假聊天室 id（對應踢人群／一般群／Tao0456 只警告三群／D 群／只學習）
 const scope = {
   excludeChats: ["cBear", "cLearnBot"],
   learnOnly: new Set(["cLearn"]),
@@ -70,11 +70,11 @@ test("尾端點字空白／零寬／韓文填充字：仍 looksLike，且有 inv
   }
 });
 
-test("三種群：暗稱＋invisible＋假群邀請 — 踢人群可踢；Hao0321 只警告／只學習／熊群不踢；純尾端空白不升級", () => {
+test("三種群：暗稱＋invisible＋假群邀請 — 踢人群可踢；Tao0456 只警告／只學習／D 群不踢；純尾端空白不升級", () => {
   const darkInvisible = OWNER + "\u200B";
   const darkSpace = OWNER + " ";
   const darkAt = "@" + OWNER;
-  // 既有升級（invisible）：kickScope 在踢人群可踢，只警告／只學習／熊群不可
+  // 既有升級（invisible）：kickScope 在踢人群可踢，只警告／只學習／D 群不可
   assert.equal(
     kickScopeDecision({
       chatId: "cKick",

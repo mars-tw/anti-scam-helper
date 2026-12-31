@@ -1,4 +1,4 @@
-// 士軒 11/7：外部邀請 QR 與假搬家公告各自刪文，不影響既有踢人流程。
+// 維護者 11/7：外部邀請 QR 與假搬家公告各自刪文，不影響既有踢人流程。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
 import { outboundGate, STRONG_FAKE_MOVE_IMAGE } from "../guard/strong-gate.mjs";
 
-// 士軒 11/7：產生真正可解碼、沒有 QR 的純色 PNG。
+// 維護者 11/7：產生真正可解碼、沒有 QR 的純色 PNG。
 function solidPng() {
   function crc32(data) {
     let crc = 0xffffffff;
@@ -154,7 +154,7 @@ test("排除、只學習、只警告、白名單及管理員：兩類皆不刪�
   }
 });
 
-test("Hao 類通知群：兩類各自刪文不踢", async () => {
+test("Tao 類通知群：兩類各自刪文不踢", async () => {
   const policy = { cA: { kickMode: "notify" } };
   deletedOnly(await runGuard({ ...qrConfig, groupPolicies: policy }, [image()], await qrOptions()));
   deletedOnly(await runGuard({ kickMode: "notify", qr: { enabled: true }, groupPolicies: policy }, [image()], visionOptions()));

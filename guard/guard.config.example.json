@@ -50,9 +50,7 @@
       "管理員不會私訊要錢、要帳號密碼、要驗證碼，也不會推薦投資群或老師帶單。",
       "在群組貼 LINE 邀請連結或 QR code 引流的人會被自動移除。"
     ],
-    "allowedLinkDomains": [
-      "165.npa.gov.tw"
-    ],
+    "allowedLinkDomains": [],
     "refusal": "這個我沒辦法幫忙喔🙏 我只回答社群相關的問題和防詐騙問題。"
   },
   "qr": {
@@ -75,7 +73,7 @@
     "purgeHour": 3
   },
   "bandanLineOa": {
-    "_說明": "士軒 11/4：帶單老師 LINE@／官方帳號引流。永不踢。deleteMessage 超出現行「一般連結只評分」，獨立開關預設關（只通知）；Hao0321／warnOnly／kickScope.excludeChats（熊群）不刪。probePage 可選抓公開頁認證／好友數。",
+    "_說明": "維護者 11/4：帶單老師 LINE@／官方帳號引流。永不踢。deleteMessage 超出現行「一般連結只評分」，獨立開關預設關（只通知）；Tao0456／warnOnly／kickScope.excludeChats（D 群）不刪。probePage 可選抓公開頁認證／好友數。",
     "enabled": true,
     "deleteMessage": false,
     "probePage": true
@@ -111,11 +109,11 @@
   },
   "shortUrlExpand": true,
   "shortUrlLineOa": {
-    "_說明": "士軒 11/13：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；kickChats 內的群可踢人，且不受 GUARD_NO_KICK 全域檔與 kickMode notify 影響（只限這條規則、逐筆授權）。仍擋：killSwitch、learnOnly、excludeChats、GUARD_NO_KICK_CHATS 按群檔、Hao 三群、群主／管理員／staff／白名單／受保護名稱、warnOnly、noDeleteChats、deleteMessage=false、dryRun。預設 kickChats 為空陣列；下面是假 ID 範例。",
+    "_說明": "維護者 11/13：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；kickChats 內的群可踢人，且不受 GUARD_NO_KICK 全域檔與 kickMode notify 影響（只限這條規則、逐筆授權）。仍擋：killSwitch、learnOnly、excludeChats、GUARD_NO_KICK_CHATS 按群檔、Tao 三群、群主／管理員／staff／白名單／受保護名稱、warnOnly、noDeleteChats、deleteMessage=false、dryRun。預設 kickChats 為空陣列；下面是假 ID 範例。",
     "kickChats": ["<chatId-礦工群新手區>"]
   },
   "shortUrlGroupInvite": {
-    "_說明": "士軒 11/13：短網址展開落到非白名單的別群／社群邀請 → 可能詐騙刪文＋標注（不踢）；高風險拉人入群文（假冒旅行社／購物／超商贈點）＋雙模型 SCAM → 刪文＋群內警告。同人同群警告後再發同類，且該群在 kickChats → 逐筆授權踢人（只略過 GUARD_NO_KICK 全域檔與 kickMode notify）。預設 kickChats 為空陣列＝不踢；下面是假 ID 範例。requireReviewScam=true 回到「覆核 SCAM 才刪」；enabled=false 整條不介入。",
+    "_說明": "維護者 11/13：短網址展開落到非白名單的別群／社群邀請 → 可能詐騙刪文＋標注（不踢）；高風險拉人入群文（假冒旅行社／購物／超商贈點）＋雙模型 SCAM → 刪文＋群內警告。同人同群警告後再發同類，且該群在 kickChats → 逐筆授權踢人（只略過 GUARD_NO_KICK 全域檔與 kickMode notify）。預設 kickChats 為空陣列＝不踢；下面是假 ID 範例。requireReviewScam=true 回到「覆核 SCAM 才刪」；enabled=false 整條不介入。",
     "enabled": true,
     "requireReviewScam": false,
     "warnTtlDays": 30,
@@ -123,19 +121,19 @@
   },
   "scamInviteTickets": [],
   "groupPolicies": {
-    "<chatId-Hao-Claude-Code-假範例>": {
+    "<chatId-Tao-Claude-Code-假範例>": {
       "autoKick": false,
-      "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
       "_label": "Claude Code"
     },
-    "<chatId-Hao-Codex-假範例>": {
+    "<chatId-Tao-Codex-假範例>": {
       "autoKick": false,
-      "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
       "_label": "Codex"
     },
-    "<chatId-Hao-xAI-Grok-假範例>": {
+    "<chatId-Tao-xAI-Grok-假範例>": {
       "autoKick": false,
-      "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
       "_label": "xAI Grok"
     }
   }

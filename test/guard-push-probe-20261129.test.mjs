@@ -1,4 +1,4 @@
-// P2（Grok Bot 11/29 09:40 准離線開工）：各群最新訊息探測＋單則漏推快速補掃＋任何推播都算恢復。單元與範圍測試。
+// P2（審查者 11/29 09:40 准離線開工）：各群最新訊息探測＋單則漏推快速補掃＋任何推播都算恢復。單元與範圍測試。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

@@ -1,4 +1,4 @@
-// 端對端（11/28 Grok Bot 12:43 裁示）：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（一律回 SAFE）。
+// 端對端（11/28 審查者 12:43 裁示）：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（一律回 SAFE）。
 // A：SIGTERM 時 LINE 服務端看到 close 1001 "guard restart"（舊版是沒有 close frame 的 1006），守衛 exit 0。
 // B：即時訊息靜默後補掃找到 LINE 服務沒推來的訊息 → 記 live-push-stall-suspected、補掃加密；收到即時訊息 → live-push-recovered。
 //    補到的普通訊息照舊只走一般流程（不踢、不刪）。
@@ -152,7 +152,7 @@ test("B 對照：catchUp.stallWatch=false → 同樣情境不判停推、補掃�
   } finally { await g.stop(); }
 });
 
-// C（12/16 推播恢復修正，Grok Bot 准做）：守衛自己送出的訊息，LINE 服務會直接轉回守衛（先轉回 message、再回 sent＋同一個 messageId）。
+// C（12/16 推播恢復修正，審查者 准做）：守衛自己送出的訊息，LINE 服務會直接轉回守衛（先轉回 message、再回 sent＋同一個 messageId）。
 // 這不是 LINE 推來的，不算恢復；只比對 LINE 服務回的 messageId，別人的即時訊息照舊算。
 test("C：疑似停推時，守衛自己送出的訊息轉回來不算恢復（先 message 後 sent、先 sent 後 message、編輯）；別人的即時訊息才算", async () => {
   const missed = [];

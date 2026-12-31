@@ -118,7 +118,7 @@ async function runGuard(opts = {}) {
       notify: { enabled: true, chats: ['cA', 'cB'], cooldownSeconds: 30, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1, ...opts.notify },
       scamLink: { deleteOnConfirmed: true }, catchUp: { scanMinutes: 0 }, knowledge: { enabled: false, prefetch: false },
       kickCleanup: { enabled: false }, outboundGate: { enabled: false }, deletePace: { minGapMs: 0 },
-      protectedMembers: [{ name: 'Hao0321', ids: ['pRealHao'] }], ...opts.config,
+      protectedMembers: [{ name: 'Tao0456', ids: ['pRealTao'] }], ...opts.config,
     };
     writeFileSync(join(logDir, 'notes-seen.json'), JSON.stringify({ baseline: Date.now() - 3_600_000, keys: {} }));
     const cfgPath = join(dir, 'guard.config.json'); writeFileSync(cfgPath, JSON.stringify(config));
@@ -158,7 +158,7 @@ function assertDeletedOnce(r, postId) {
   assert.equal(r.deletes.length, 0);
 }
 
-const FAKES = [['Hao0321\u3164', 'pFakeHao1'], ['Hao0321\u200B', 'pFakeHao2'], ['Hao0321', 'pFakeHao3']];
+const FAKES = [['Tao0456\u3164', 'pFakeTao1'], ['Tao0456\u200B', 'pFakeTao2'], ['Tao0456', 'pFakeTao3']];
 for (const [name, authorId] of FAKES) {
   test(`對抗 1. 冒名 ${JSON.stringify(name)}（${authorId}）：照原流程刪除、通知「已刪除」、不暫緩、不踢人`, async () => {
     const postId = `p-fake-${authorId}`;
@@ -167,9 +167,9 @@ for (const [name, authorId] of FAKES) {
   });
 }
 
-test('2. 真 Hao（pRealHao）：protected-author，不刪；名字換成 Hao0321\\u3164 仍以 ID 認定本人', async () => {
-  for (const authorName of ['Hao0321', 'Hao0321\u3164']) {
-    const r = await runGuard({ notes: [note('p-real', { authorId: 'pRealHao', authorName })] });
+test('2. 真 Tao（pRealTao）：protected-author，不刪；名字換成 Tao0456\\u3164 仍以 ID 認定本人', async () => {
+  for (const authorName of ['Tao0456', 'Tao0456\u3164']) {
+    const r = await runGuard({ notes: [note('p-real', { authorId: 'pRealTao', authorName })] });
     assert.equal(noteDeletes(r).length, 0);
     assert.ok(r.logs.some((x) => x.action === 'note-delete-skipped' && x.reason === 'protected-author'), JSON.stringify(r.logs.filter((x) => x.action === 'note-delete-skipped')));
     assert.equal(r.logs.some((x) => x.action === 'note-delete-held'), false);
@@ -177,8 +177,8 @@ test('2. 真 Hao（pRealHao）：protected-author，不刪；名字換成 Hao032
   }
 });
 
-test('3. 白名單成員（pWhite，名字 Hao0321）：protected-author，不刪', async () => {
-  const r = await runGuard({ config: { whitelist: ['pWhite'] }, notes: [note('p-white', { authorId: 'pWhite', authorName: 'Hao0321' })] });
+test('3. 白名單成員（pWhite，名字 Tao0456）：protected-author，不刪', async () => {
+  const r = await runGuard({ config: { whitelist: ['pWhite'] }, notes: [note('p-white', { authorId: 'pWhite', authorName: 'Tao0456' })] });
   assert.equal(noteDeletes(r).length, 0);
   assert.ok(r.logs.some((x) => x.action === 'note-delete-skipped' && x.reason === 'protected-author'));
   assert.equal(r.logs.some((x) => x.action === 'note-delete-held'), false);
@@ -204,7 +204,7 @@ test('5. 一般作者刪除成功：1 個 note:delete、1 則「已刪除這篇�
 });
 
 test('6. 排除群：照舊 excluded-chat，不刪', async () => {
-  const r = await runGuard({ config: { kickScope: { excludeChats: ['cA'] } }, notes: [note('p-excl', { authorId: 'pFakeHao4', authorName: 'Hao0321\u3164' })] });
+  const r = await runGuard({ config: { kickScope: { excludeChats: ['cA'] } }, notes: [note('p-excl', { authorId: 'pFakeTao4', authorName: 'Tao0456\u3164' })] });
   assert.equal(noteDeletes(r).length, 0);
   assert.ok(r.logs.some((x) => x.action === 'note-delete-skipped' && x.reason === 'excluded-chat'));
   assert.equal(r.logs.some((x) => x.action === 'note-delete-held'), false);

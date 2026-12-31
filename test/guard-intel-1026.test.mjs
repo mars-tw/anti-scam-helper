@@ -42,5 +42,5 @@ test("1026 情資：叫人回傳群組 QR → 通知；提醒與詢問不通知"
 test("1026 情資：新規則只通知，不在 MINER_KICKABLE；純防詐機器人提醒仍跳過", () => {
   for (const n of [INTEL_FAKE_GUARD, INTEL_SEND_GROUP_QR, LOAN_LURE]) assert.equal(MINER_KICKABLE.has(n), false);
   assert.deepEqual(run("疑似詐騙提醒 訊息 ID：637690912345678901 詐騙機率：90% 此為模型估計，並非事實判定，請管理員查證。"), []);
-  assert.deepEqual(run("派網今天有活動"), []);
+  assert.deepEqual(run("Pionex今天有活動"), []);
 });

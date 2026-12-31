@@ -7,7 +7,7 @@ import { lureChainDeleteAllowed, visionEventAllow } from "../guard/lure-kick.mjs
 
 const ADMINS = ["測試甲乙丙", "ZetaHost01"];
 
-test("S1 星語型：名字像受保護管理員、貼正常 AI 網站 → 不算冒名（12:07／12:08 收窄）", () => {
+test("S1 月語型：名字像受保護管理員、貼正常 AI 網站 → 不算冒名（12:07／12:08 收窄）", () => {
   const r = hr9Impersonation({ senderName: "測試甲乙丙", text: "生圖教學在這 https://wiki.example-ai.test/guide", names: ADMINS, risk: true, narrow: true });
   assert.equal(r.hit, false);
 });

@@ -1,4 +1,4 @@
-// 士軒 11/13：高風險語境（股票帶單／名人新聞／旅遊／購物團購／贈點）＋加好友聯絡方式＋暗號。連結不是必要條件。
+// 維護者 11/13：高風險語境（股票帶單／名人新聞／旅遊／購物團購／贈點）＋加好友聯絡方式＋暗號。連結不是必要條件。
 // 純函式，不呼叫模型、不碰網路。處置由 guard.mjs 的 handleStockLure 負責（刪文、標注，kickChats 內踢人）。
 //  - 比對前先把輸入「簡轉繁」（內建小型對照表，只收關鍵字用得到的字；只用於本模組比對）。
 //  - 語境分強弱：強＝股票／名人新聞；弱＝旅行社／購物團購／點數（「免費領」單獨出現不算語境）。
@@ -22,7 +22,7 @@ const NFKC = (s) => toTrad(String(s ?? "").normalize("NFKC"));
 const lightCompact = (s) => s.replace(/[\s\u200b-\u200f\u2060\ufeff\u3000\u2800\u3164]+/g, "");
 // 壓縮版：保留文字、數字、@、冒號、+、括號；其餘全部去掉。
 const strongCompact = (s) => s.replace(/[^\p{L}\p{N}@:+【】「」『』\[\]〔〕]/gu, "");
-/** 士軒 11/26：stock-lure9 共用同一套正規化（NFKC＋簡轉繁、壓縮版、輕壓縮版）；只新增匯出，本模組行為不變。 */
+/** 維護者 11/26：stock-lure9 共用同一套正規化（NFKC＋簡轉繁、壓縮版、輕壓縮版）；只新增匯出，本模組行為不變。 */
 export const stockLureNormalize = (text = "") => { const t = NFKC(text); return { t, c: strongCompact(t), light: lightCompact(t) }; };
 const esc = (d) => d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hit = (re, s) => { if (!re) return false; re.lastIndex = 0; return re.test(s); };

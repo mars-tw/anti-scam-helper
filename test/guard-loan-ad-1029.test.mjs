@@ -9,14 +9,14 @@ import { makeRuleScorer, SHORTENERS } from "../guard/rules.mjs";
 
 const scam = { verdict: "SCAM", review: "SCAM" };
 const ok = { verdict: "OK", review: "OK" };
-const ruleScore = makeRuleScorer([]);
+const ruleScore = makeRuleScorer(["bsms.tw"]);
 const hasLoan = (t, ctx = scam) => notifyScore(t, ctx).names.includes(LOAN_LURE);
 
 // 去識別化正例（repo 禁真實手機／人名；品牌用佔位）
 const LOAN_AD = "1-10萬線上申請，30萬分60期，免碰面，名額有限，有工作即可，0912-345-678 王先生 手機可加好友";
 const LOAN_AD_B = "小額貸款 50萬分36期 線上借款 加我好友 0912345678";
 
-// 士軒 10/29 18:23「合理正確廣告」反例：品牌＋品項價＋檔期＋bsms.tw 短鏈（非群邀請）→ 必須 0 分
+// 維護者 10/29 18:23「合理正確廣告」反例：品牌＋品項價＋檔期＋bsms.tw 短鏈（非群邀請）→ 必須 0 分
 const LEGIT_AD = "【品牌A、10/16-25大披薩或6入蛋塔外帶價199元，6塊炸雞外帶價209元！加價可升級新口味披薩，線上預購bsms.tw/9EnRUv】";
 
 test("1029 貸款廣告正例：額度／分期＋聯絡 → 只通知（不進踢人）", () => {
@@ -31,13 +31,13 @@ test("1029 貸款廣告正例：額度／分期＋聯絡 → 只通知（不進�
   assert.equal(ruleScore({}, LOAN_AD).score, 0);
 });
 
-test("1029 反例：只加好友、房貸討論、派網入金、合理披薩廣告 → 0 分", () => {
+test("1029 反例：只加好友、房貸討論、Pionex入金、合理披薩廣告 → 0 分", () => {
   for (const t of [
     "加我好友聊聊",
     "手機可加好友",
     "央行升息後房貸利率怎麼選？大家討論一下",
     "我在看銀行房貸方案，有人推哪家嗎",
-    "派網入金教學看這裡，先小額試試",
+    "Pionex入金教學看這裡，先小額試試",
     LEGIT_AD,
   ]) {
     assert.equal(hasLoan(t), false, t);
@@ -80,13 +80,13 @@ test("1029 對抗：同格式廣告＋群邀請或＋貸款話術 → 不可放�
   assert.equal(notifyScore(withLoan, scam).notify, true);
 });
 
-test("1029：三種群（踢人／非踢人／Hao0321 警告）皆只通知、不踢", () => {
+test("1029：三種群（踢人／非踢人／Tao0456 警告）皆只通知、不踢", () => {
   const reasons = [LOAN_LURE];
   // 踢人群（perChatKick=true）：仍 notice，因 LOAN_LURE 不在 MINER_KICKABLE
   assert.equal(minerAction({ perChatKick: true, reasons, verdict: "SCAM", model: "claude", review: "SCAM" }), "notice");
   // 非踢人群
   assert.equal(minerAction({ perChatKick: false, reasons, verdict: "SCAM", model: "claude", review: "SCAM" }), "notice");
-  // Hao0321 類 warnOnly：規則層同樣不進踢人集合（上層只警告）
+  // Tao0456 類 warnOnly：規則層同樣不進踢人集合（上層只警告）
   assert.equal(MINER_KICKABLE.has(LOAN_LURE), false);
   assert.equal(ruleScore({}, LOAN_AD).score, 0);
 });

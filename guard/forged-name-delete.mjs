@@ -1,8 +1,8 @@
 // 偽造受保護名／換短網址再貼／假名人 LINE@ 引流：只刪不踢的純函式（不連網、不讀檔）。
-// 士軒 11/19 07:35（台北）已取代 07:32 的範圍：「真實管理員或白名單可以發出其餘惡意仿照管理員或是小幫手則處理外部群組連結刪除」。
+// 維護者 11/19 07:35（台北）已取代 07:32 的範圍：「真實管理員或白名單可以發出其餘惡意仿照管理員或是小幫手則處理外部群組連結刪除」。
 //   → 只有真實管理員（依 ID）與白名單 ID 可發外部群組連結；其餘人若名稱仿照受保護管理員或「小幫手」（完全同名只是換 ID、或塞入符號／空白／零寬／U+3164），
 //     且貼群邀、短網址、QR 群邀 → 只刪不踢。純文字、similar（編輯距離／子字串）不在本規則內。
-// 士軒 11/19 07:36（台北）：「還有假名人line@也要刪」。
+// 維護者 11/19 07:36（台北）：「還有假名人line@也要刪」。
 //   → 冒充名人＋LINE@／官方帳號／@ID 引流：只刪不踢（規則 D）。
 import { classifyProtectedName, normalizeGuardName, similarName, protectedFromConfig } from "./enforcement-gate.mjs";
 import { ASK_SCAM, SHORTENERS } from "./rules.mjs";
@@ -66,7 +66,7 @@ export function forgedNameBait({ text = "", qrContent = "", shorteners = SHORTEN
 
 /**
  * 規則 A 判斷：名字是 exact（完全同名、只是換 ID）或 forged（normalizeGuardName 後相等）且內容有餌 → act。
- * 士軒 11/19 07:35 已取代 07:32 規則 B：邀請文不再因完全同名而暫緩。
+ * 維護者 11/19 07:35 已取代 07:32 規則 B：邀請文不再因完全同名而暫緩。
  * similar／none 一律不動作（維持 protected-name-hold 或既有流程）；無餌（純文字）不動作。
  */
 export function forgedNameDecision({ senderName, protectedNames = [], text = "", qrContent = "", shorteners = SHORTENERS } = {}) {

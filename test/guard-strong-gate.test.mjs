@@ -44,10 +44,10 @@ test("沒有強特徵，規則分數再高也不發（只記日誌）", () => {
   assert.equal(g.send, false); assert.equal(g.reason, "no-strong-feature");
 });
 test("對抗放行：官方交易所正常貼文、商家穩賺促銷不可單獨命中", () => {
-  assert.equal(outboundGate({ score: 2, names: ["LINE 官方帳號連結"] }, { text: "Pionex 派網官方公告 https://lin.ee/pionex" }).send, false);
+  assert.equal(outboundGate({ score: 2, names: ["LINE 官方帳號連結"] }, { text: "Pionex 官方公告 https://lin.ee/pionex" }).send, false);
   assert.equal(outboundGate({ score: 3, names: [] }, { text: "週年慶穩賺回饋！全館買一送一 https://shop.example.com" }).send, false);
 });
-test("排除群、Hao 群（warnOnly）：強特徵可發通知但不踢", () => {
+test("排除群、Tao 群（warnOnly）：強特徵可發通知但不踢", () => {
   const text = "請搬到新群 https://line.me/ti/g2/zz";
   for (const scope of [{ excludeChats: ["bear"] }, { warnOnly: new Set(["bear"]) }, { learnOnly: new Set(["bear"]) }])
     assert.equal(kickScopeDecision({ chatId: "bear", text, names: ["假群組公告"], ...SCAM, scope }).kick, false);
@@ -105,12 +105,12 @@ test("正常多頁電商站（站內連結多、無貨到付款、無名牌低�
   assert.equal(outboundGate(e2, {}).send, false, "覆核誤判 SCAM 但分數低、無強特徵 → 仍不發");
 });
 
-// 士軒 11/17 08:34：「只修第一個，冒名加連結或假公告才提醒」——只通知、不進踢人分類。
+// 維護者 11/17 08:34：「只修第一個，冒名加連結或假公告才提醒」——只通知、不進踢人分類。
 import { STRONG_IMPERSONATION_NOTICE, impersonationNotice, impersonationNoticeBlock } from "../guard/strong-gate.mjs";
 import { kickCategory } from "../guard/kick-scope.mjs";
 import { readFileSync } from "node:fs";
-const IMP_LINK = { verdict: "IMPERSONATION_INVITE", names: ["冒用「上井小編Amy」", "外部邀請／引流連結或 QR code"], score: 6 };
-const IMP_NOTICE = { verdict: "IMPERSONATION_INVITE", names: ["冒用「群主（上井生魚片）」", "假群組公告"], score: 6 };
+const IMP_LINK = { verdict: "IMPERSONATION_INVITE", names: ["冒用「範例小編Amy」", "外部邀請／引流連結或 QR code"], score: 6 };
+const IMP_NOTICE = { verdict: "IMPERSONATION_INVITE", names: ["冒用「群主（範例美食館）」", "假群組公告"], score: 6 };
 const IMP_TEXT = "官方福利群 名額有限 https://shorturl.at/AbC12";
 test("11/17 正向：冒用小編＋短網址（06:39 樣態）→ 只通知強特徵、會發", () => {
   const g = outboundGate(IMP_LINK, { text: IMP_TEXT });
@@ -128,7 +128,7 @@ test("11/17 三條件缺一不發", () => {
   assert.equal(impersonationNotice({ verdict: "SCAM", names: IMP_LINK.names }), false);
   assert.equal(outboundGate({ verdict: "SCAM", score: 6, names: IMP_LINK.names }, { text: IMP_TEXT }).send, false);
   // 冒名但沒有連結／假公告（第二案：只自稱小編）
-  assert.equal(outboundGate({ verdict: "IMPERSONATION_INVITE", names: ["冒用「上井小編Amy」"], score: 6 }, { text: "大家好" }).send, false);
+  assert.equal(outboundGate({ verdict: "IMPERSONATION_INVITE", names: ["冒用「範例小編Amy」"], score: 6 }, { text: "大家好" }).send, false);
   assert.equal(outboundGate({ verdict: "FAKE_ADMIN", names: ["假冒管理員", "暱稱自稱管理員／官方／小幫手"], score: 5 }, { text: "我是小編" }).send, false);
   // verdict 對、有連結名稱，但沒有「冒用「」
   assert.equal(impersonationNotice({ verdict: "IMPERSONATION_INVITE", names: ["外部邀請／引流連結或 QR code"] }), false);

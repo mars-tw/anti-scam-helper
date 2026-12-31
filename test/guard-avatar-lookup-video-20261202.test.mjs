@@ -1,4 +1,4 @@
-// 12/2 20:08 @ 頭貼即時查（生影片）；harness 複製自 guard-video-gen-20261202（多一個假 /api/member/picture）。原註：12/2 生影片（士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）：做法沿用生圖。
+// 12/2 20:08 @ 頭貼即時查（生影片）；harness 複製自 guard-video-gen-20261202（多一個假 /api/member/picture）。原註：12/2 生影片（維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）：做法沿用生圖。
 // 文生影片、回覆圖／@ 頭貼當參考（reference 模式）、擋字、冷卻、每日、合計每日、同時上限（先佔位、finally 放）、（AI代理）標記、連結／加賴照反詐、
 // 冒名者照反詐、背景輪詢＋總逾時、失敗退額度、守衛重啟接續。假資料、假 LINE、假 Agnes（net-mock-agnes-video-20261202.mjs），不連外網。
 import assert from 'node:assert/strict';
@@ -178,15 +178,15 @@ async function runGuard(opts = {}) {
 
 
 
-// ── 假資料：沿用 11/27 Hao v2 測試的群設定 ──
-// cA＝踢人群；cH＝Hao 型只通知群；cK＝踢人群但列在 Hao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（上井型）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// ── 假資料：沿用 11/27 Tao v2 測試的群設定 ──
+// cA＝踢人群；cH＝Tao 型只通知群；cK＝踢人群但列在 Tao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（範例型）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cK', 'cW', 'cL', 'cX', 'cLN', 'cLB'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
-  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['喵嗚'] } },
+  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['小喵'] } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB'] },
   unrecognizedLink: { enabled: true },
@@ -216,8 +216,8 @@ const noModeration = (r, id) => {
 // 比較用：把送往 LINE 的 frame 去掉 requestId 與送出順序差異。
 
 // ── 沿用 12/2 圖生圖測試的小工具 ──
-// 士軒 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
-const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿軒', text, ...fields });
+// 維護者 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
+const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿明', text, ...fields });
 const SELF = (extra = {}) => ({ ...IG(extra.imageGen ?? {}), chat: { selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'] } } });
 const LB = (extra = {}) => ({ ...SELF(extra), chat: { enabled: true, selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'], cLB: ['pSelfSq'] } } });
 const PIC = (n) => `avatar-p-Abcdefghij${n}KlmnOpqr`;

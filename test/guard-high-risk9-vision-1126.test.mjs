@@ -1,4 +1,4 @@
-// 11/26 Grok Bot 裁定（士軒 13:44／13:48 類別）：看圖（雙模型 SCAM）判出超高分類別的引流圖 → 有權限群踢→回報→刪；其他一般看圖引流維持刪不踢（全假資料）。
+// 11/26 審查者 裁定（維護者 13:44／13:48 類別）：看圖（雙模型 SCAM）判出超高分類別的引流圖 → 有權限群踢→回報→刪；其他一般看圖引流維持刪不踢（全假資料）。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import test from "node:test";
 import { deflateSync } from "node:zlib";
 import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
-import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from "./hao-fixture.mjs";
+import { TAO_FIXTURE as TAO_NO_AUTO_KICK, taoPolicies } from "./tao-fixture.mjs";
 import { exchangeImageNoLink } from "../guard/exchange-nolink.mjs";
 import { LureSenderState, VISION_DAYTRADE_LURE, VISION_GENERAL_LURE, VISION_HASHRATE_LURE, generalLureSignal, lureGateAllows, lureWindowMs, visionLureDecision, visionLureKind, visionLureTopic } from "../guard/lure-kick.mjs";
 
@@ -93,7 +93,7 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 3500, vision
     catchUp: { scanMinutes: 0 }, knowledge: { enabled: false, prefetch: false }, deletePace: { minGapMs: 0 }, ...extraConfig,
   };
   if (setup) setup(dir, config);
-  config.groupPolicies = haoPolicies(config.groupPolicies); // 線上 Hao 三群由 config autoKick=false 指定（真實 ID 不放 git）
+  config.groupPolicies = taoPolicies(config.groupPolicies); // 線上 Tao 三群由 config autoKick=false 指定（真實 ID 不放 git）
   config.highRisk9 = { silentKick: false, purgeSender: false, ...(config.highRisk9 ?? {}) }; // 12/10 起 9 分詐騙踢後不公告、刪光該人訊息（預設開）；本檔驗舊行為，關掉。
   writeFileSync(join(dir, "guard.config.json"), JSON.stringify(config));
   const child = spawn(process.execPath, ["guard/guard.mjs", join(dir, "guard.config.json")], { env: { ...process.env, LINEJS_TOKEN: "test", GUARD_NO_KICK_FILE: join(dir, "no-GUARD_NO_KICK"), GUARD_NO_KICK_CHATS_FILE: join(dir, "no-GUARD_NO_KICK_CHATS"), LINEJS_URL: `ws://127.0.0.1:${wss.address().port}` }, stdio: "ignore" });

@@ -60,7 +60,7 @@ export function qrResultKind(content, { tickets = [], isLineInvite = () => false
   return "other";
 }
 
-// 士軒 11/5 21:13：看圖「確定」詐騙（SCAM，不含 UNSURE／SCAM_WEAK）＋圖中文字有引流字眼，兩個都要成立。
+// 維護者 11/5 21:13：看圖「確定」詐騙（SCAM，不含 UNSURE／SCAM_WEAK）＋圖中文字有引流字眼，兩個都要成立。
 export const VISION_LURE = "圖片判詐騙＋帶單／加 LINE／進群引流";
 // 審查 11/5 21:49：只有「加 LINE／加群／進群」不算；必須同時有帶單／跟單／老師／獲利／投資一類字眼。
 const LURE_INVEST = /帶單|跟單|喊單|老師|獲利|投資|穩賺|保證賺|翻倍|出金|飆股|明牌/;

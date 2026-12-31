@@ -88,7 +88,7 @@ test("11/4 誤通知：只有頁面結構訊號＋覆核 OK → 只發溫和購�
   assert.equal(shopPageOnlyReviewOk({ level: "confident", signals: page }, "OK"), false);
 });
 
-// 11/5 誤判：新聞站文章頁被當單頁訂購表單（Howard 貼的新聞連結）
+// 11/5 誤判：新聞站文章頁被當單頁訂購表單（成員貼的新聞連結）
 {
   const { isArticlePage: isArt, pageSignals: ps, scoreScamShop: sc } = await import("../guard/shop.mjs");
   const nav = Array.from({ length: 20 }, (_, i) => `<a href="/news/${i}">新聞${i}</a>`).join("");

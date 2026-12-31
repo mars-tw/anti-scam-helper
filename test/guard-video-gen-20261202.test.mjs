@@ -1,4 +1,4 @@
-// 12/2 生影片（士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）：做法沿用生圖。
+// 12/2 生影片（維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」）：做法沿用生圖。
 // 文生影片、回覆圖／@ 頭貼當參考（reference 模式）、擋字、冷卻、每日、合計每日、同時上限（先佔位、finally 放）、（AI代理）標記、連結／加賴照反詐、
 // 冒名者照反詐、背景輪詢＋總逾時、失敗退額度、守衛重啟接續。假資料、假 LINE、假 Agnes（net-mock-agnes-video-20261202.mjs），不連外網。
 import assert from 'node:assert/strict';
@@ -167,15 +167,15 @@ async function runGuard(opts = {}) {
 
 
 
-// ── 假資料：沿用 11/27 Hao v2 測試的群設定 ──
-// cA＝踢人群；cH＝Hao 型只通知群；cK＝踢人群但列在 Hao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（上井型）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// ── 假資料：沿用 11/27 Tao v2 測試的群設定 ──
+// cA＝踢人群；cH＝Tao 型只通知群；cK＝踢人群但列在 Tao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（範例型）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cK', 'cW', 'cL', 'cX', 'cLN', 'cLB'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
-  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['喵嗚'] } },
+  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['小喵'] } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB'] },
   unrecognizedLink: { enabled: true },
@@ -205,8 +205,8 @@ const noModeration = (r, id) => {
 // 比較用：把送往 LINE 的 frame 去掉 requestId 與送出順序差異。
 
 // ── 沿用 12/2 圖生圖測試的小工具 ──
-// 士軒 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
-const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿軒', text, ...fields });
+// 維護者 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
+const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿明', text, ...fields });
 const SELF = (extra = {}) => ({ ...IG(extra.imageGen ?? {}), chat: { selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'] } } });
 const LB = (extra = {}) => ({ ...SELF(extra), chat: { enabled: true, selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'], cLB: ['pSelfSq'] } } });
 const PIC = (n) => `avatar-p-Abcdefghij${n}KlmnOpqr`;
@@ -391,7 +391,7 @@ test('不繞過反詐：含連結／加賴的「指令」、冒名者、被踢�
     msg('c1', { senderId: 'pC1', text: '生影片 line.me/ti/g/abcdef 的邀請動畫' }),
     msg('c2', { senderId: 'pC2', text: '生影片 加賴 abc123 看影片' }),
     msg('c3', { senderId: 'pC3', text: '/影片 https://bit.ly/abc 的廣告' }),
-    msg('c4', { senderId: 'pC4', senderName: 'Hao0321', text: '生影片 一隻貓' }),
+    msg('c4', { senderId: 'pC4', senderName: 'Tao0456', text: '生影片 一隻貓' }),
   ], { config: VG(), done: (s) => ['c1', 'c2', 'c3', 'c4'].every((id) => s.logs.some((x) => x.messageId === id)) });
   assert.equal(creates(r).length, 0);
   assert.equal(vgLogs(r).length, 0, JSON.stringify(vgLogs(r)));
@@ -528,7 +528,7 @@ test('成品下載失敗（太大／不是影片／音訊 MP4／404）或 sendVi
   }
 });
 
-// ── C. 12/2 20:37 失敗處理（士軒「怎麼製作影片都失敗」）：失敗不冷卻不扣次數、交件 429／5xx 重試 1 次、錯誤碼寫記錄、額度用完另回一句 ──
+// ── C. 12/2 20:37 失敗處理（維護者「怎麼製作影片都失敗」）：失敗不冷卻不扣次數、交件 429／5xx 重試 1 次、錯誤碼寫記錄、額度用完另回一句 ──
 test('交件 503 一次 → 等一下（測試設 0.2～0.4 秒）重試成功 → 照常回連結；只扣一支；記錄 video-gen-create-retry（狀態、等待毫秒、錯誤碼）', async () => {
   const r = await go([msg('rt1', { senderId: 'pRT1', text: '生影片 貓咪跳舞' })], { config: VG({ cooldownSeconds: 180 }), videoMode: 'create503once', done: vgDone('rt1') });
   assert.ok(hasLog(r, 'video-gen-done', 'rt1'), JSON.stringify(vgLogs(r)));
@@ -573,7 +573,7 @@ test('錯誤內文夾金鑰／Bearer／sk-／ID／網址：記錄裡都清掉、
   assert.match(repliesTo(r, 'lk1').at(-1).text, /暫時做不出來，等一下再試/); vNoLeak(r);
 });
 
-// ── D. 12/2 22:06 交件排隊自動重試（士軒「請自動重試」；整天 503「video queue is full, please retry later」）──
+// ── D. 12/2 22:06 交件排隊自動重試（維護者「請自動重試」；整天 503「video queue is full, please retry later」）──
 // 排隊參數縮短：快速重試 0.2～0.4 秒、排隊每 0.4 秒、最多 0.1 分鐘（6 秒）；正式預設 15～30 秒、120 秒、30 分鐘另有假時鐘單元測試。
 const QV = (video = {}) => VG({ queueRetryIntervalSeconds: 0.4, queueMaxMinutes: 0.1, ...video });
 test('排隊滿 6 次後排到：回「影片排隊中…」一次 → 背景重試 → 排到後照常輪詢貼片（不再回「收到」）；只扣一支；排隊期間別人／同一人再下指令回「前一支還在排隊，等一下」（每人一次）、不交件', async () => {
@@ -625,7 +625,7 @@ test('正式預設（不設排隊參數）：第一次 503 排隊滿 → 只做�
   assert.ok(hasLog(r, 'video-gen-done', 'd1')); assert.equal(creates(r).length, 2); assert.ok(!hasLog(r, 'video-gen-queued'));
 });
 
-// ── 12/2 士軒 22:41 生影片觸發詞變體（開頭／@ 守衛／句中不觸發；長詞不吃「片」）──
+// ── 12/2 維護者 22:41 生影片觸發詞變體（開頭／@ 守衛／句中不觸發；長詞不吃「片」）──
 // 全變體的解析與互斥由 test/guard-trigger-variants-20261202.test.mjs 覆蓋；這裡抽樣走守衛流程。
 // 同時上限最多 5，一次只送 5 支，避免後面被判 busy。
 test('生影片變體抽樣：長詞（生影片／產影片）提示詞不含「片」；短詞與 /影片、全形斜線、@ 守衛都能交件；句中不觸發；產圖走生圖不走生影片', async () => {
@@ -661,7 +661,7 @@ test('生影片變體抽樣：長詞（生影片／產影片）提示詞不含�
   assert.ok(hasLog(r, 'image-gen-command', 'vi1') || r.agnes.length, '產圖應走生圖');
 });
 
-// ── 12/4 整支自動重做＋等候隊（士軒「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）──
+// ── 12/4 整支自動重做＋等候隊（維護者「優化影片製作功能 要求製片失敗自動重試 不要讓使用者重複輸入指令」）──
 const AR = (video = {}) => VG({ retryAttempts: 3, retryDelaySeconds: 0.2, maxQueued: 10, ...video });
 const replyTexts = (r, id) => repliesTo(r, id).map((f) => f.text ?? '');
 
@@ -767,7 +767,7 @@ test('12/4 守衛重啟：排隊中、還沒交件的指令（video-gen-jobs.jso
   assert.equal(r.jobs, undefined);
 });
 
-// ── 12/10 重做到產出（士軒「生影每五分鐘重試相同提示詞直到產出，依率先發出排隊」）──
+// ── 12/10 重做到產出（維護者「生影每五分鐘重試相同提示詞直到產出，依率先發出排隊」）──
 test('12/10 重做到產出：retryAttempts 只有 1 也不放棄，用同一個描述一直重做到做出來；只回一次「會自動重做」、不回失敗', async () => {
   const r = await go([msg('ud1', { senderId: 'pUD1', text: '生影片 柴犬衝浪' })], { config: AR({ retryUntilDone: true, retryAttempts: 1, retryDelaySeconds: 0.2 }), videoMode: 'queueFull', queueFails: 7, untilMs: 30_000, done: vgDone('ud1') });
   assert.ok(hasLog(r, 'video-gen-done', 'ud1'), JSON.stringify(vgLogs(r)));

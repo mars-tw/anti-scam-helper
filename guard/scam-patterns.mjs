@@ -35,7 +35,7 @@ export function learnablePattern(text) {
 /** 只靠這些通用網址規則命中的訊息，證據太弱，不直接當 SCAM 範例。 */
 export const URL_ONLY_RULES = new Set(["網址", "子網域短網址"]);
 /**
- * 雲端覆核判 SCAM 之後，這則要直接進 confirmed 還是先進 pending 待人工覆核（Grok Bot 11/15 06:35 裁決）。
+ * 雲端覆核判 SCAM 之後，這則要直接進 confirmed 還是先進 pending 待人工覆核（審查者 11/15 06:35 裁決）。
  * 規則分數 ≤ 1 且命中的規則全是網址類 → "pending"，其餘 → "confirmed"。
  * 不看第一層判決：只有覆核說 SCAM、第一層沒判 SCAM 的案例證據更少，所以同樣進 pending（刻意如此）。
  */

@@ -178,7 +178,7 @@ test('D: normal chat deletes once, no member:remove, kicked stays empty', async 
 });
 
 // E. Static regression checks against guard.mjs source
-const imageStart = source.indexOf('士軒 11/7：圖片假搬家公告沒有 QR 也刪文');
+const imageStart = source.indexOf('維護者 11/7：圖片假搬家公告沒有 QR 也刪文');
 const imageEnd = imageStart < 0 ? -1 : source.indexOf('10/22 通知層', imageStart);
 const imageBlock = imageStart >= 0 && imageEnd > imageStart ? source.slice(imageStart, imageEnd) : '';
 

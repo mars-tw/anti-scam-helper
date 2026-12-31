@@ -24,7 +24,7 @@ const score = makeRuleScorer();
 const THREE = [
   { kickMode: "notify", label: "踢人群" },
   { kickMode: "off", label: "非踢人群" },
-  { kickMode: "notify", label: "Hao0321 只警告群", warnOnly: true },
+  { kickMode: "notify", label: "Tao0456 只警告群", warnOnly: true },
 ];
 
 test("仿冒交易所：官方國別放行；查無者不放；[o0]kx 標籤開頭；字中間不誤中；punycode", () => {

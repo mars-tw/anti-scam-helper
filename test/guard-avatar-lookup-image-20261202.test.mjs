@@ -1,5 +1,5 @@
-// 12/2 20:08 @ 頭貼即時查（士軒「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）；harness 複製自 guard-img2img-20261202（多一個假 /api/member/picture）。
-// 原註：12/2 圖生圖（士軒 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」）：回覆圖片當來源圖、@ 人用頭貼、拿掉真人字詞限制；
+// 12/2 20:08 @ 頭貼即時查（維護者「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」）；harness 複製自 guard-img2img-20261202（多一個假 /api/member/picture）。
+// 原註：12/2 圖生圖（維護者 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」）：回覆圖片當來源圖、@ 人用頭貼、拿掉真人字詞限制；
 // 失敗友善、頭貼網址與成員 ID 不外流、額度冷卻不變、不繞過反詐。假資料、假 LINE、假 Agnes（net-mock-agnes-i2i-20261202.mjs），不連外網。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -173,15 +173,15 @@ async function runGuard(opts = {}) {
 
 
 
-// ── 假資料：沿用 11/27 Hao v2 測試的群設定 ──
-// cA＝踢人群；cH＝Hao 型只通知群；cK＝踢人群但列在 Hao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（上井型）；cL＝learnOnly；cX＝kickScope.excludeChats。
+// ── 假資料：沿用 11/27 Tao v2 測試的群設定 ──
+// cA＝踢人群；cH＝Tao 型只通知群；cK＝踢人群但列在 Tao 禁踢檔；cB＝本帳號沒刪除權限；cW＝warnOnly（範例型）；cL＝learnOnly；cX＝kickScope.excludeChats。
 const EXTRA = ['cH', 'cK', 'cW', 'cL', 'cX', 'cLN', 'cLB'];
 const ADMINS = [{ id: 'pAdm', name: '管理大大' }];
 const cfg = (extra = {}) => ({
-  protectedNames: ['Hao0321'],
-  protectedIds: [{ name: 'Hao0321', ids: ['pHaoReal'] }],
+  protectedNames: ['Tao0456'],
+  protectedIds: [{ name: 'Tao0456', ids: ['pTaoReal'] }],
   whitelist: ['pWhite'],
-  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['喵嗚'] } },
+  groupPolicies: { cA: { kickMode: 'kick' }, cK: { kickMode: 'kick' }, cW: { warnOnly: true }, cL: { learnOnly: true }, cLN: { learnOnly: true }, cLB: { learnOnly: true, allowReply: true, callNames: ['小喵'] } },
   kickScope: { excludeChats: ['cX'] },
   questionRedact: { noDeleteChats: ['cB'] },
   unrecognizedLink: { enabled: true },
@@ -212,8 +212,8 @@ const noModeration = (r, id) => {
 const norm = (r) => r.frames.filter((f) => ['message:send', 'message:delete', 'member:remove'].includes(f.type)).map((f) => JSON.stringify({ type: f.type, chatId: f.chatId, messageId: f.messageId, replyTo: f.replyTo, deleteMessage: f.deleteMessage, text: f.text })).sort();
 
 // ════════════════ 12/2 圖生圖測試 ════════════════
-// 士軒 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
-const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿軒', text, ...fields });
+// 維護者 12/2 16:24「生圖可以生成真人的圖生圖，@的頭貼藥可以拿來製圖，不受真人限制」。
+const selfMsg = (id, text, fields = {}) => msg(id, { senderId: 'uMe', senderName: '阿明', text, ...fields });
 const SELF = (extra = {}) => ({ ...IG(extra.imageGen ?? {}), chat: { selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'] } } });
 const LB = (extra = {}) => ({ ...SELF(extra), chat: { enabled: true, selfIds: { cA: ['pSelfSq'], cH: ['pSelfSq'], cL: ['pSelfSq'], cLB: ['pSelfSq'] } } });
 const PIC = (n) => `avatar-p-Abcdefghij${n}KlmnOpqr`;

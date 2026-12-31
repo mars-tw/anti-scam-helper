@@ -10,7 +10,7 @@ import { createMemberPictureLookup } from "../dist/http/memberPicture.js";
 import { ApiTokenStore } from "../dist/http/apiToken.js";
 import { MediaService } from "../dist/media/service.js";
 
-// 士軒 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」。只用假資料：這個檔案完全不會連到 LINE。
+// 維護者 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼，改好可以重啟 LINE」。只用假資料：這個檔案完全不會連到 LINE。
 const ME = `u${"0".repeat(32)}`;
 const SQUARE = `s${"1".repeat(32)}`;
 const OTHER_SQUARE = `s${"9".repeat(32)}`;

@@ -1,4 +1,4 @@
-// 士軒 12/2 16:21（本人點卡，Grok Bot 轉）：「已確認的改成直接寫是詐騙，沒權限的群才 @管理員」。
+// 維護者 12/2 16:21（本人點卡，審查者 轉）：「已確認的改成直接寫是詐騙，沒權限的群才 @管理員」。
 // 只改通知用語：判斷、刪文、踢人、評分、出站閘一律不在這裡（這裡只讀 entry，不改任何決策）。
 //
 // 「已確認」＝下列任一（而且沒有任何一層模型判 UNSURE；也不是「讀過確認是一般群」的邀請）：
@@ -48,7 +48,7 @@ export function noticeConfirmation(entry = {}, { kind, feature, nonScamInvite = 
  * 已確認時的通知開頭（取代「疑似詐騙…請管理員確認」）；kind 不在可改寫範圍回 undefined（呼叫端用原文）。
  * 不點名詐騙內容、不帶連結：只用已清過的暱稱（senderName）、規則名稱理由（reason）、類別（lureCategory）。
  */
-// 12/4（士軒「踢人刪文時一定要告知理由」）：why＝「（原因：…）」，由呼叫端用 action-reason.mjs 算好；已刪除、已移出兩種一定帶。
+// 12/4（維護者「踢人刪文時一定要告知理由」）：why＝「（原因：…）」，由呼叫端用 action-reason.mjs 算好；已刪除、已移出兩種一定帶。
 export function confirmedNoticeHead(kind, entry = {}, reason = "", why = "") {
   const who = entry.senderName ?? "";
   switch (kind) {
@@ -67,11 +67,11 @@ export function confirmedNoticeHead(kind, entry = {}, reason = "", why = "") {
   }
 }
 
-// 12/2 17:42 上井生魚片群 is.gd：短網址展開被 Cloudflare 挑戰頁擋住時，
+// 12/2 17:42 範例美食館群 is.gd：短網址展開被 Cloudflare 挑戰頁擋住時，
 // 人工審核不要再寫「這則內容 AI 無法辨識」。只改用語；通知閘、分數、刪文、踢人、@ 規則都不在這裡。
 export const UNRECOGNIZED_REVIEW_HEAD = "⚠️ 反詐小幫手：這則內容 AI 無法辨識，請管理員人工審核。";
 export const CF_CHALLENGE_REVIEW_HEAD = "⚠️ 反詐小幫手：短網址被擋住，看不到會連到哪，請人工看。";
-// 12/4（士軒「遇到人機驗證的怎麼辦」「正常一頁式 或是正常新聞或購物站怎麼辦」）：其他人機驗證牆、假人機驗證、一般網頁內文可疑但模型沒確認。
+// 12/4（維護者「遇到人機驗證的怎麼辦」「正常一頁式 或是正常新聞或購物站怎麼辦」）：其他人機驗證牆、假人機驗證、一般網頁內文可疑但模型沒確認。
 export const CAPTCHA_REVIEW_HEAD = "⚠️ 反詐小幫手：這個連結要先過人機驗證，守衛看不到內容，請人工看。";
 export const FAKE_CAPTCHA_REVIEW_HEAD = "⚠️ 反詐小幫手：這個連結是假的人機驗證，會叫你按鍵再貼上指令（那是在裝惡意程式），千萬不要照做，請人工看。";
 export const PAGE_UNVERIFIED_REVIEW_HEAD = "⚠️ 反詐小幫手：這個連結打開後有可疑字眼，AI 無法確定是不是詐騙，請人工看。";

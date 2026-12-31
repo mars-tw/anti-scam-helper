@@ -11,7 +11,7 @@ test("看圖單一模型：按鈕字樣、泛稱「連結」不算連結", () =>
   assert.equal(visionSoloMayNotify({ reason: "圖中有申請按鈕，誘導填表", review: "UNSURE" }), false);
 });
 
-test("看圖單一模型：泛稱「網址／縮網址／短網址」不算連結（10/30 Pan；10/31 Codex）", () => {
+test("看圖單一模型：泛稱「網址／縮網址／短網址」不算連結（10/30 Dan；10/31 Codex）", () => {
   assert.equal(visionHasLink("圖中要人訂閱付費並寄到外部信箱，附可疑網址"), false);
   assert.equal(visionHasLink("附可疑網址"), false);
   assert.equal(visionHasLink("圖中有縮網址"), false);
@@ -47,7 +47,7 @@ test("看圖單一模型：理由含具體網域或 QR／已知短網址服務�
   assert.equal(visionSoloMayNotify({ reason: "誘導填表", qr: true }), true);
 });
 
-test("對抗：踢人群／非踢人群／Hao0321 只警告群——無具體網域不單模通知；有網域照舊；踢人條件不變", () => {
+test("對抗：踢人群／非踢人群／Tao0456 只警告群——無具體網域不單模通知；有網域照舊；踢人條件不變", () => {
   const bare = "非官方「Codex Reset」通知，附外部短網址引流";
   const withHost = "圖中有 evil-pay.com 要匯款";
   // 三種群政策下，看圖通知門檻相同（visionSoloMayNotify 不依群）；差別在 kickMode／warnOnly
@@ -56,7 +56,7 @@ test("對抗：踢人群／非踢人群／Hao0321 只警告群——無具體網
     cNotify: {},
     cWarn1: { warnOnly: true },
     cWarn2: { warnOnly: true },
-    cWarn3: { warnOnly: true }, // Hao0321 類三群
+    cWarn3: { warnOnly: true }, // Tao0456 類三群
   };
   const warn = warnOnlyChats(policies);
   assert.equal(warn.size, 3);

@@ -1,4 +1,4 @@
-// 12/24（士軒「詐騙你沒處理到…請確認為什麼漏掉」「修 然後重啟」「冒用的規則需要有假換群才踢，因為有誤判過」）
+// 12/24（維護者「詐騙你沒處理到…請確認為什麼漏掉」「修 然後重啟」「冒用的規則需要有假換群才踢，因為有誤判過」）
 // 規則一：假換群拆成好幾則貼（公告、讀不到的短網址或群邀請分開）→ 湊成一波整波刪文，不踢。
 // 規則二：冒用管理員名字的帳號，同一波裡有確認過的假換群才不被「受保護名稱」暫緩；沒有假換群照舊不刪。
 // 12/25 起規則三會把冒用名字的連人踢（見 guard-impersonator-kick-20261225.test.mjs）；這裡固定 kickImpersonators:false，繼續測只刪文的原流程。
@@ -77,9 +77,9 @@ test('設定：預設開、10 分鐘；enabled:false 才關；視窗上限 60 �
 });
 
 test('總關卡：同一波有假換群的冒名帳號只放行刪文；踢人、沒帶標記、受保護 ID、kill switch 照舊擋', () => {
-  const make = (extra = {}) => makeEnforcementGate({ protectedIds: new Set(['pReal']), protectedNames: ['Hao0321'], kickModeOf: () => 'kick', ...extra });
+  const make = (extra = {}) => makeEnforcementGate({ protectedIds: new Set(['pReal']), protectedNames: ['Tao0456'], kickModeOf: () => 'kick', ...extra });
   const del = { type: 'message:delete', chatId: 'c', messageId: 'm' };
-  for (const senderName of ['Hao0321', 'Hao0321 \u2800\u2800', '小幫手Hao0321', 'Hao0321x~']) {
+  for (const senderName of ['Tao0456', 'Tao0456 \u2800\u2800', '小幫手Tao0456', 'Tao0456x~']) {
     const who = { senderId: 'pFake', senderName };
     assert.equal(make().check(del, who).reason, 'protected-name-hold', senderName);
     assert.equal(make().check(del, { ...who, lookalikeMove: true }).allow, true, senderName);
@@ -100,10 +100,10 @@ test('通知：湊成一波可以發、理由寫假群組；理由和規則名�
   assert.doesNotMatch([SPLIT_MOVE_NAME, LOOKALIKE_NAME, ...reasons].join(), /換群/);
 });
 
-test('公告寫不寫「冒用管理員名字」：同名、塞字、含長名字的才寫；暱稱剛好有 AI、Ken 的不寫', () => {
-  const says = (name) => clearlyImpersonates(classifyProtectedName(name, ['Hao0321', 'AI', 'Ken']));
-  for (const name of ['Hao0321', 'Hao0321 \u2800\u2800', '小幫手Hao0321', 'Hao0321x~']) assert.equal(says(name), true, name);
-  for (const name of ['AI 愛好者', 'Ken Wang', '路人甲']) assert.equal(says(name), false, name);
+test('公告寫不寫「冒用管理員名字」：同名、塞字、含長名字的才寫；暱稱剛好有 AI、Ben 的不寫', () => {
+  const says = (name) => clearlyImpersonates(classifyProtectedName(name, ['Tao0456', 'AI', 'Ben']));
+  for (const name of ['Tao0456', 'Tao0456 \u2800\u2800', '小幫手Tao0456', 'Tao0456x~']) assert.equal(says(name), true, name);
+  for (const name of ['AI 愛好者', 'Ben Wang', '路人甲']) assert.equal(says(name), false, name);
   assert.equal(clearlyImpersonates(undefined), false);
 });
 
@@ -119,36 +119,36 @@ const scene = (chat, posts, { name = `路人${++person}`, id = `p${person}x${pos
   messageId, channelId: chat, senderId: id, senderName: name, contentType: 'NONE', channelKind: 'square', createdAt: base + sec * 1000, text, ...extra,
 }));
 const three = (key, chat, who) => scene(chat, [[`${key}1`, T1, 0], [`${key}2`, BLOCKED, 21], [`${key}3`, T3, 31]], who);
-const HAO = 'Hao0321';
-const FORGED = `${HAO} \u2800\u2800`;
+const TAO = 'Tao0456';
+const FORGED = `${TAO} \u2800\u2800`;
 const SCENES = [
   // 規則一
-  three('jason', 'cHao'), three('kick', 'cKick'), three('warn', 'cWarn'), three('noDel', 'cNoDel'),
-  scene('cHao', [['rev1', BLOCKED, 0], ['rev2', T1, 120]]),
+  three('jason', 'cTao'), three('kick', 'cKick'), three('warn', 'cWarn'), three('noDel', 'cNoDel'),
+  scene('cTao', [['rev1', BLOCKED, 0], ['rev2', T1, 120]]),
   scene('cNotify', [['one1', `${T1}\n${BLOCKED}\n${T3}`, 0]]), scene('cKick', [['oneK1', `${T1}\n${BLOCKED}`, 0]]), scene('cWarn', [['oneW1', `${T1}\n${BLOCKED}`, 0]]),
   scene('cNotify', [['inv1', T1, 0], ['inv2', 'https://line.me/ti/g2/FkSplitShare1', 200], ['inv3', '大家早安', 900]]),
   scene('cNotify', [['qr1', T1, 0], ['qr2', undefined, 200, { contentType: 'IMAGE' }]]),
   // 規則一：不該動的
-  scene('cHao', [['text1', T1, 0], ['text2', T3, 20]]),
-  scene('cHao', [['far1', T1, 0], ['far2', BLOCKED, 11 * 60]]),
-  scene('cHao', [['mineA1', T1, 0]]), scene('cHao', [['otherB1', BLOCKED, 30]]),
-  scene('cHao', [['split1', `${T1}（只有第一層說是）`, 0], ['split2', BLOCKED, 20]]),
-  scene('cHao', [['remind1', `小心詐騙！有人貼「${T1}」，不要加入`, 0], ['remind2', BLOCKED, 20]]),
-  scene('cHao', [['ask1', T1, 0], ['ask2', `這個連結是詐騙嗎？ ${BLOCKED}`, 20]]),
-  scene('cHao', [['linkOnly1', BLOCKED, 0], ['linkOnly2', '大家早安', 20]]),
+  scene('cTao', [['text1', T1, 0], ['text2', T3, 20]]),
+  scene('cTao', [['far1', T1, 0], ['far2', BLOCKED, 11 * 60]]),
+  scene('cTao', [['mineA1', T1, 0]]), scene('cTao', [['otherB1', BLOCKED, 30]]),
+  scene('cTao', [['split1', `${T1}（只有第一層說是）`, 0], ['split2', BLOCKED, 20]]),
+  scene('cTao', [['remind1', `小心詐騙！有人貼「${T1}」，不要加入`, 0], ['remind2', BLOCKED, 20]]),
+  scene('cTao', [['ask1', T1, 0], ['ask2', `這個連結是詐騙嗎？ ${BLOCKED}`, 20]]),
+  scene('cTao', [['linkOnly1', BLOCKED, 0], ['linkOnly2', '大家早安', 20]]),
   // 規則二
-  three('similar', 'cHao', { name: `小幫手${HAO}`, id: 'pSimilar' }),
-  scene('cHao', [['forged1', T1, 0], ['forged2', '大家快點喔', 10], ['forged3', 'is.gd/FakeNew1', 20], ['forged4', '看上面那則', 30]], { name: FORGED, id: 'pForged' }),
-  scene('cNotify', [['lux1', '大家早安', 0], ['lux2', 'is.gd/FakeLux1', 10], ['lux3', '看上面那則', 20]], { name: `${HAO}\u2800`, id: 'pLux' }),
-  scene('cNotify', [['gone1', `${T1} is.gd/FakeNew1`, 0], ['gone2', '大家快點喔', 1]], { name: `小幫手${HAO}b`, id: 'pGone' }),
-  scene('cNotify', [['share1', '大家早安', 0], ['share2', 'is.gd/FakeShare1', 10]], { name: `${HAO}7h9+`, id: 'pShare' }),
-  three('real', 'cHao', { name: HAO, id: 'pRealHao' }), three('role', 'cNotify', { name: FORGED, id: 'pRole' }).map((m) => ({ ...m, senderRole: 'coAdmin' })),
+  three('similar', 'cTao', { name: `小幫手${TAO}`, id: 'pSimilar' }),
+  scene('cTao', [['forged1', T1, 0], ['forged2', '大家快點喔', 10], ['forged3', 'is.gd/FakeNew1', 20], ['forged4', '看上面那則', 30]], { name: FORGED, id: 'pForged' }),
+  scene('cNotify', [['lux1', '大家早安', 0], ['lux2', 'is.gd/FakeLux1', 10], ['lux3', '看上面那則', 20]], { name: `${TAO}\u2800`, id: 'pLux' }),
+  scene('cNotify', [['gone1', `${T1} is.gd/FakeNew1`, 0], ['gone2', '大家快點喔', 1]], { name: `小幫手${TAO}b`, id: 'pGone' }),
+  scene('cNotify', [['share1', '大家早安', 0], ['share2', 'is.gd/FakeShare1', 10]], { name: `${TAO}7h9+`, id: 'pShare' }),
+  three('real', 'cTao', { name: TAO, id: 'pRealTao' }), three('role', 'cNotify', { name: FORGED, id: 'pRole' }).map((m) => ({ ...m, senderRole: 'coAdmin' })),
 ];
-const NOTE = { postId: 'note1', authorId: 'pNote', authorName: `${HAO} \u2800`, text: '新群連結 is.gd/FakeNew1', createdAt: base + 5_000, channelId: 'cNote' };
+const NOTE = { postId: 'note1', authorId: 'pNote', authorName: `${TAO} \u2800`, text: '新群連結 is.gd/FakeNew1', createdAt: base + 5_000, channelId: 'cNote' };
 const NOTE_MESSAGE = scene('cNote', [['noteText1', T1, 20]], { name: NOTE.authorName, id: NOTE.authorId });
 
 const logsAt = (dir) => (!existsSync(dir) ? [] : readdirSync(dir).filter((x) => /^guard-.*\.jsonl$/.test(x)).flatMap((x) => readFileSync(join(dir, x), 'utf8').split('\n').filter(Boolean).flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } })));
-const CHATS = ['cHao', 'cKick', 'cWarn', 'cNoDel', 'cNotify', 'cNote', 'cBarrier'];
+const CHATS = ['cTao', 'cKick', 'cWarn', 'cNoDel', 'cNotify', 'cNote', 'cBarrier'];
 
 async function runGuard(extraConfig = {}) {
   const dir = mkdtempSync(join(ROOT, '.split-move-test-'));
@@ -212,19 +212,19 @@ async function runGuard(extraConfig = {}) {
     await Promise.all([new Promise((done) => llm.listen(0, '127.0.0.1', done)), new Promise((done) => review.listen(0, '127.0.0.1', done)), wss.address() ? 0 : new Promise((done) => wss.once('listening', done))]);
     const node = (server, name) => ({ backend: 'openai', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, model: name, apiKeyEnv: '', timeoutSeconds: 5 });
     const admins = [{ id: 'pAdm', name: '真群主' }];
-    // 規則設定照 12/24 線上那份；cHao＝Hao 三群那種（不踢名單），cKick＝開踢人的群，cWarn＝只警告，cNoDel＝沒有刪除權限。
+    // 規則設定照 12/24 線上那份；cTao＝Tao 三群那種（不踢名單），cKick＝開踢人的群，cWarn＝只警告，cNoDel＝沒有刪除權限。
     const config = {
       dryRun: false, deleteMessage: true, strongScore: 6, checkEveryMessage: false, kickPolicy: 'strict', reviewScore: 3, notifyScore: 3, localScreenAll: true, localBacklog: 500, reviewLocalScamMinScore: 1,
       kickMode: 'notify', scamLink: { deleteOnConfirmed: true }, impersonation: { kick: false, kickWithInvite: false }, fakeAdmin: { enabled: true, avatar: false }, unrecognizedLink: { enabled: true },
-      protectedIds: [{ note: `${HAO}（測試）`, ids: ['pRealHao'] }], questionRedact: { noDeleteChats: ['cNoDel'] },
+      protectedIds: [{ note: `${TAO}（測試）`, ids: ['pRealTao'] }], questionRedact: { noDeleteChats: ['cNoDel'] },
       llm: node(llm, 'claude-haiku-5-5'), review: node(review, 'muse-wonder-1.0'), logDir,
-      groupPolicies: { cHao: { autoKick: false, kickNote: '測試：不踢' }, cKick: { kickMode: 'kick' }, cWarn: { warnOnly: true } },
+      groupPolicies: { cTao: { autoKick: false, kickNote: '測試：不踢' }, cKick: { kickMode: 'kick' }, cWarn: { warnOnly: true } },
       notify: { enabled: true, chats: CHATS.slice(0, -1), admins: Object.fromEntries(CHATS.map((c) => [c, admins])), cooldownSeconds: 0, beforeActionMs: 1, retryDelayMs: 1, backoffMs: 1 },
       highRisk9: { impersonationDelete: false, curlFallback: false }, kickCleanup: { enabled: false }, deletePace: { minGapMs: 0 },
       patterns: { enabled: false }, knowledge: { enabled: false, prefetch: false }, catchUp: { scanMinutes: 0 }, notes: { enabled: true, intervalMinutes: 600 },
       ...extraConfig,
     };
-    const configPath = join(dir, 'guard.config.json'); writeFileSync(configPath, JSON.stringify(config)); writeFileSync(join(dir, 'no-kick-chats'), 'cHao\n');
+    const configPath = join(dir, 'guard.config.json'); writeFileSync(configPath, JSON.stringify(config)); writeFileSync(join(dir, 'no-kick-chats'), 'cTao\n');
     child = spawn(process.execPath, ['--import', NET_MOCK, 'guard/guard.mjs', configPath], {
       cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, LINEJS_TOKEN: 'test', LINEJS_URL: `ws://127.0.0.1:${wss.address().port}`, GUARD_NO_KICK_FILE: join(dir, 'no-kick'), GUARD_NO_KICK_CHATS_FILE: join(dir, 'no-kick-chats') },
@@ -264,7 +264,7 @@ describe('端對端（假 LINE、假模型）', () => {
   test('線上那三則（公告／讀不到的短網址／重新➕一下，禁踢的群）→ 三則都刪、不踢、只公告一次而且講理由，不再叫人自己看', () => {
     assert.deepEqual(all(on, ids3('jason')), ids3('jason'));
     assert.deepEqual(on.sent('jason'), ['done-deleted']);
-    assert.ok(on.said('cHao', /這是詐騙，已刪除[^\n]*原因：假群組/));
+    assert.ok(on.said('cTao', /這是詐騙，已刪除[^\n]*原因：假群組/));
     assert.ok(on.logs.some((x) => x.action === 'split-move-wave' && x.messageId === 'jason2' && x.lures.join() === 'unreadable'));
   });
 
@@ -306,10 +306,10 @@ describe('端對端（假 LINE、假模型）', () => {
   test('冒用管理員名字＋假換群：名字相近、塞字的都整波刪，不踢；公告寫明是冒用名字', () => {
     assert.deepEqual(all(on, ids3('similar')), ids3('similar'));
     assert.deepEqual(all(on, ['forged1', 'forged2', 'forged3', 'forged4']), ['forged1', 'forged2', 'forged3', 'forged4']);
-    assert.ok(on.said('cHao', /已刪除[^\n]*冒用管理員名字/));
+    assert.ok(on.said('cTao', /已刪除[^\n]*冒用管理員名字/));
   });
 
-  test('冒用管理員名字但沒有假換群 → 其他則照舊暫緩不刪（士軒「需要有假換群才踢，因為有誤判過」）', () => {
+  test('冒用管理員名字但沒有假換群 → 其他則照舊暫緩不刪（維護者「需要有假換群才踢，因為有誤判過」）', () => {
     assert.deepEqual(all(on, ['lux1', 'lux2', 'lux3']), ['lux2'], '假精品邀請那則照原規則刪，其他則不動');
     assert.ok(on.held('lux1') && on.held('lux3'));
     assert.deepEqual(all(on, ['share1', 'share2']), []);

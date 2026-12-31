@@ -127,7 +127,7 @@ test("偽造受保護名的餌判斷也認得 url.asia（主機比對完整網�
   assert.deepEqual(forgedNameBait({ text: "https://shorturl.asia/abc" }).hosts, ["shorturl.asia"]);
 });
 
-test("上井 warnOnly 仍只通知：url.asia 展開成邀請也不在踢人範圍", () => {
+test("範例 warnOnly 仍只通知：url.asia 展開成邀請也不在踢人範圍", () => {
   const scope = { excludeChats: [], learnOnly: new Set(), warnOnly: new Set(["fakeWarnChat"]) };
   const r = kickScopeDecision({ chatId: "fakeWarnChat", scope, text: "當沖群 https://url.asia/fakeInv7", inviteExpanded: true, impersonating: "假群主" });
   assert.equal(r.kick, false);

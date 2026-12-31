@@ -1,4 +1,4 @@
-// 士軒 11/27 22:20「高知名度的不檔」：轉址與知名站允許名單純函式測試。全假資料，不連外網。
+// 維護者 11/27 22:20「高知名度的不檔」：轉址與知名站允許名單純函式測試。全假資料，不連外網。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hr9Categories, CAT_STOCK } from '../guard/high-risk9.mjs';
@@ -37,7 +37,7 @@ test('知名站：cnyes 與子網域放行；仿冒後綴與前綴不放行', ()
   }
 });
 
-test('知名站：士軒點名的新聞／財經／平台（含子網域）', () => {
+test('知名站：維護者點名的新聞／財經／平台（含子網域）', () => {
   for (const h of [
     'yahoo.com', 'tw.news.yahoo.com', 'google.com', 'www.google.com', 'news.google.com',
     'youtube.com', 'm.youtube.com', 'zh.wikipedia.org',

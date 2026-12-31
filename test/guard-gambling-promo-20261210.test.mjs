@@ -1,4 +1,4 @@
-// 12/10（士軒「新的詐騙」）：博弈平台招攬文（玖發）＋代理連結。
+// 12/10（維護者「新的詐騙」）：博弈平台招攬文（玖發）＋代理連結。
 // 原本規則層只認得「首儲」（貸款博弈 2 分）＋網址 1 分＝3 分，9 分以上類別沒有博弈，整則只走一般流程。
 // 改成：博弈招攬文（gambling-promo.mjs）＋連結／聯絡方式＝9 分以上「博弈廣告」；踢人群裡只靠文字成立時照 12/4 規則要兩個模型都判 SCAM 才踢。
 // 全假資料（代理代碼、帳號都是假的）、loopback 假 LINE／LLM、mock 網路，不連外網。
@@ -222,7 +222,7 @@ test('踢人群：線上那則（連結打得開，是博弈平台首頁）＋�
   assert.deepEqual(r.deletes.map((f) => f.messageId), ['k1'], '踢完再刪這則');
   assert.deepEqual(flagOf(r, 'k1')?.categories, [CAT_GAMBLING], JSON.stringify(r.logs.filter((x) => x.messageId === 'k1')));
   assert.ok(hasLog(r, 'high-risk9-page-confirmed', 'k1'), '頁面內文交兩個模型確認');
-  assert.equal(sendsIn(r, 'cA').length, 0, '士軒 12/10「有9分詐騙直接踢出不再進行標註」');
+  assert.equal(sendsIn(r, 'cA').length, 0, '維護者 12/10「有9分詐騙直接踢出不再進行標註」');
 });
 test('對照（highRisk9.silentKick:false）：踢出後公告「博弈廣告」與移出，不重貼詐騙連結', async () => {
   const r = await go([ad('cA', 'k1b')], { ...BOTH_SCAM, config: { highRisk9: { silentKick: false } }, done: (s) => s.removes.length > 0 && sendsIn(s, 'cA').length > 0 });

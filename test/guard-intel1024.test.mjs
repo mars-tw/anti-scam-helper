@@ -49,7 +49,7 @@ test("3) 出金要先繳費＋聯絡方式", () => {
   assert.equal(has("出金要先繳保證金嗎？我不清楚", WITHDRAW_FEE), false, "沒聯絡方式");
   assert.equal(has("今天出金很順", WITHDRAW_FEE), false);
   assert.equal(has("注意詐騙：出金要先繳稅金還叫你加 LINE 的都是假的", WITHDRAW_FEE), false);
-  assert.ok(exchangeTextNoLink("出金要先繳保證金嗎"), "派網沒連結仍走原本的只記錄邏輯");
+  assert.ok(exchangeTextNoLink("出金要先繳保證金嗎"), "Pionex沒連結仍走原本的只記錄邏輯");
 });
 test("4) 領券要回傳驗證碼", () => {
   assert.ok(has("領券活動，收到簡訊請回傳驗證碼", CODE_COUPON));

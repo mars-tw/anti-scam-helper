@@ -1,7 +1,7 @@
-// 網路模擬（僅供測試，資料全為假）：11/27 生圖指令。沿用 11/27 Hao v2 mock（其餘外網一律離線），另外模擬 Agnes 生圖 API。
+// 網路模擬（僅供測試，資料全為假）：11/27 生圖指令。沿用 11/27 Tao v2 mock（其餘外網一律離線），另外模擬 Agnes 生圖 API。
 // AGNES_MOCK：ok（預設）｜http500｜timeout｜badhost｜nourl｜slow（800ms 後 ok）。每次呼叫在 AGNES_MOCK_LOG 記一行 JSON（不記金鑰，只記有沒有 Bearer）。
 import { appendFileSync } from 'node:fs';
-import './net-mock-hao-v2-benign-1127.mjs';
+import './net-mock-tao-v2-benign-1127.mjs';
 const inner = globalThis.fetch;
 let seq = 0;
 globalThis.fetch = async function mockFetchAgnes(input, init) {
