@@ -7,20 +7,29 @@ import type { LineProvider } from "../line/provider.js";
 import type { ApiTokenStore } from "../http/apiToken.js";
 import type { ScamAnalyzer } from "../jev/client.js";
 import { SlidingWindowLimiter } from "../limit.js";
-import type { MediaService } from "../media/service.js";
+import { sniffImage, type MediaService } from "../media/service.js";
 import type { Channel, ChannelKind, Message, Reactions, ReadPosition } from "../model/dto.js";
 import type { UpdateInfo } from "../update/checker.js";
 import { withMyReaction, type ChatStore } from "../model/store.js";
 import { PROTOCOL_VERSION, type ClientFrame, type ListenState, type ServerFrame } from "./protocol.js";
-import { parseChatRead, parseHistory, parseMessageRequest, parseReact, parseSend, requestIdOf } from "./requests.js";
+import { parseChatRead, parseHistory, parseMessageRequest, parseReact, parseRemove, parseSend, parseThreadFetch, requestIdOf } from "./requests.js";
 
 const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 const HISTORY_PER_SECOND = 10;
+const INVITE_LOOKUPS_PER_MINUTE = 6;
 const NEW_CHANNEL_REFRESH_MS = 1000;
 const MAX_BOT_CONNECTIONS = 4;
 const READ_RANGE_FRESH_MS = 10_000;
 // Each check is a paid call to TypeSafe made on a user's click: plenty for that, too few for a runaway script.
 const SCAM_CHECKS_PER_MINUTE = 10;
+// All bots together: removing people is the riskiest thing an account can automate, keep LINE's view of it calm.
+const REMOVALS_PER_MINUTE = 10;
+/** All bots together: OpenChat message deletions (moderation) per minute. */
+const DELETIONS_PER_MINUTE = 20;
+// Pictures for moderation bots (QR checks): bounded so a bot cannot turn this server into a bulk downloader.
+const BOT_MEDIA_PER_MINUTE = 30;
+const BOT_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+const BOT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 // A connection that has not answered a ping by the next round is gone (a sleeping laptop, a dropped
 // network): it is closed so broadcasts stop piling up behind it and the page can reconnect.
 const HEARTBEAT_MS = 30_000;
@@ -55,6 +64,8 @@ export interface Hub {
   handleChecked(chatId: string): void;
   /** A message's reactions changed on LINE (undefined: nobody reacts now). */
   handleReactions(chatId: string, messageId: string, reactions: Reactions | undefined): void;
+  /** An OpenChat's notes changed: bots that may see one of its chats are told (they list notes themselves). */
+  handleNoteStatus(chatIds: string[], noteCount: number | undefined, latestCreatedAt: number | undefined): void;
   /** Names, pictures or members changed somewhere: the list is fetched again (settled and rate limited). */
   handleChatsChanged(): void;
   /** Announces (or clears) the newest known release to everyone connected and to later connections. */
@@ -82,6 +93,25 @@ const GENERIC = {
   REACT_FAILED: "無法送出回應，請稍後重試。",
   SCAM_CHECK_UNAVAILABLE: "未啟用詐騙訊息分析。",
   SCAM_CHECK_FAILED: "詐騙機率分析失敗，請稍後重試。",
+  MODERATION_UNAVAILABLE: "未啟用成員移除。",
+  REMOVE_FAILED: "無法移除這位成員，請確認帳號有管理權限。",
+  MEDIA_FAILED: "無法取得這張圖片。",
+  DELETE_UNSUPPORTED: "只有社群可以刪除他人訊息。",
+  MESSAGE_DELETE_FAILED: "無法刪除這則訊息，請確認帳號有管理權限。",
+  NOTES_UNSUPPORTED: "這個聊天沒有記事本可讀。",
+  NOTES_FAILED: "無法讀取記事本。",
+  INVITE_UNSUPPORTED: "這個聊天室不支援讀取邀請連結。",
+  INVITE_OWN_FAILED: "無法讀取本群邀請連結。",
+  MANAGERS_UNSUPPORTED: "這個聊天室沒有群主／共同管理員名單。",
+  MANAGERS_FAILED: "無法讀取群主／共同管理員名單。",
+  INVITE_LOOKUP_FAILED: "無法查詢邀請碼所屬社群。",
+  THREADS_UNSUPPORTED: "這個聊天室沒有討論串。",
+  THREAD_FAILED: "無法讀取討論串。",
+  NOTE_DELETE_UNSUPPORTED: "這個聊天室沒有記事本可刪。",
+  NOTE_NOT_FOUND: "找不到這篇記事本貼文。",
+  NOTE_PROTECTED: "這篇貼文的作者是本帳號或管理員，或查不到作者身分，不能刪除。",
+  NOTE_DELETE_FORBIDDEN: "本帳號在這個社群不是管理員或共同管理員，不能刪除貼文。",
+  NOTE_DELETE_FAILED: "無法刪除這篇記事本貼文。",
 } as const;
 
 function updateFrame(info: UpdateInfo): ServerFrame {
@@ -96,6 +126,13 @@ export function createHub(options: HubOptions): Hub {
   const botSendLimiter = new SlidingWindowLimiter(config.api.sendsPerMinute, 60_000);
   // Shared by every bot connection: several connections must not multiply the paid TypeSafe calls.
   const botScamLimiter = new SlidingWindowLimiter(SCAM_CHECKS_PER_MINUTE, 60_000);
+  // Ticket lookups hit LINE once per unseen QR; keep them few across all bots.
+  const botInviteLimiter = new SlidingWindowLimiter(INVITE_LOOKUPS_PER_MINUTE, 60_000);
+  const botRemoveLimiter = new SlidingWindowLimiter(REMOVALS_PER_MINUTE, 60_000);
+  const botDeleteLimiter = new SlidingWindowLimiter(DELETIONS_PER_MINUTE, 60_000);
+  const botMediaLimiter = new SlidingWindowLimiter(BOT_MEDIA_PER_MINUTE, 60_000);
+  // "chat member" pairs already removed for this account: a second scam message from them must not ask LINE again.
+  const removedMembers = new Set<string>();
   let status: ListenState = "starting";
   let refreshing: Promise<void> | undefined;
   // State can become ready again before an old LINE request settles; "ready" alone is not an account boundary.
@@ -292,15 +329,23 @@ export function createHub(options: HubOptions): Hub {
     const channel = store.channelOf(request.chatId);
     if (login.state !== "ready" || !channel || (scope && !scope.has(request.chatId))) return fail(socket, "UNKNOWN_CHAT", request.requestId);
     const account = generation;
-    // Bots send text only: media goes through the browser upload, and stickers are outside their scope.
-    if (scope && request.kind !== "text") return fail(socket, "INVALID_REQUEST", request.requestId);
+    // Bots may send text, or an image they uploaded via POST /api/media/upload (bot-tagged id). Stickers stay out of scope.
+    // A browser /media/upload id is not accepted here: bots must not send someone else's pending upload.
+    if (scope && request.kind === "sticker") return fail(socket, "INVALID_REQUEST", request.requestId);
+    if (scope && request.kind === "media" && !media.isBotUpload(request.uploadId)) return fail(socket, "INVALID_REQUEST", request.requestId);
     const target = { channelId: request.chatId, kind: channel.kind };
     if (request.kind === "text") {
-      // Only people who have spoken in this chat can be tagged, and 1:1 chats have nobody to tag.
+      // Only people who have spoken in this chat can be tagged, and 1:1 chats have nobody to tag. In OpenChat the owner
+      // and co-admins (LINE's crown, first in its own @ list) may be tagged too, even when they have not spoken lately
+      // (維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」); LINE is asked only when someone is not a recent speaker.
       if (request.mentions.length > 0) {
+        if (channel.kind === "user") return fail(socket, "INVALID_REQUEST", request.requestId);
         const speakers = new Set(store.messagesOf(request.chatId).map((message) => message.senderId));
-        if (channel.kind === "user" || !request.mentions.every((mention) => speakers.has(mention.userId))) {
-          return fail(socket, "INVALID_REQUEST", request.requestId);
+        const others = [...new Set(request.mentions.map((mention) => mention.userId).filter((id) => !speakers.has(id)))];
+        if (others.length > 0) {
+          const managers = channel.kind === "square" ? await managerIds(request.chatId) : undefined;
+          if (account !== generation) return;
+          if (!managers || !others.every((id) => managers.has(id))) return fail(socket, "INVALID_REQUEST", request.requestId);
         }
       }
       // A reply must point at a message this server has shown in the same chat.
@@ -400,6 +445,298 @@ export function createHub(options: HubOptions): Hub {
       if (account !== generation) return;
       logFailure("SCAM_CHECK_FAILED", error);
       fail(socket, "SCAM_CHECK_FAILED", requestId);
+    }
+  }
+
+  /**
+   * Removes the sender of a message this server has shown, in a group or OpenChat the bot may reach.
+   * The target comes from the server's own copy (never a client-given member id), so a bot cannot
+   * name arbitrary people, this account itself, or an OpenChat manager.
+   */
+  async function handleRemove(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const parsed = parseRemove(frame);
+    if (!parsed.ok) return fail(socket, "INVALID_REQUEST", parsed.requestId);
+    const { requestId, chatId, messageId, deleteMessage } = parsed.value;
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "group" && channel.kind !== "square") return fail(socket, "INVALID_REQUEST", requestId);
+    const message = store.get(messageId, chatId);
+    const mine = message !== undefined && (message.senderId === provider.getProfile().userId || message.senderId === ownSquareSenders.get(chatId));
+    if (!message || mine || message.contentType === "CHATEVENT" || message.senderRole !== undefined) return fail(socket, "INVALID_REQUEST", requestId);
+    if (!botRemoveLimiter.allow()) return fail(socket, "RATE_LIMITED", requestId);
+    const memberId = message.senderId;
+    const ref = { channelId: chatId, kind: channel.kind };
+    const key = `${chatId} ${memberId}`;
+    const account = generation;
+    try {
+      if (!removedMembers.has(key)) {
+        await provider.removeMember(ref, memberId);
+        if (account !== generation) return;
+        removedMembers.add(key);
+        console.info(`MEMBER_REMOVED chat=${chatId} member=${memberId} message=${messageId}`);
+      }
+    } catch (error) {
+      if (account !== generation) return;
+      logFailure("REMOVE_FAILED", error);
+      return fail(socket, "REMOVE_FAILED", requestId);
+    }
+    // The person is out either way; the message is a best effort, and only OpenChat allows it.
+    let messageDeleted = false;
+    if (deleteMessage && channel.kind === "square" && !message.unsent) {
+      try {
+        await provider.deleteMessage(ref, messageId);
+        if (account !== generation) return;
+        messageDeleted = true;
+        takeBack(chatId, messageId);
+      } catch (error) {
+        if (account !== generation) return;
+        logFailure("MESSAGE_DELETE_FAILED", error);
+      }
+    }
+    if (login.state === "ready") send(socket, { type: "member:removed", requestId, chatId, messageId, memberId, messageDeleted });
+  }
+
+  /**
+   * Deletes, for everyone, one message this server has shown in an OpenChat the bot may reach (this account must be a
+   * manager there). The sender stays. Never this account's own messages or an OpenChat manager's.
+   */
+  async function handleBotDelete(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const parsed = parseMessageRequest(frame);
+    if (!parsed.ok) return fail(socket, "INVALID_REQUEST", parsed.requestId);
+    const { requestId, chatId, messageId } = parsed.value;
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square") return fail(socket, "DELETE_UNSUPPORTED", requestId);
+    const message = store.get(messageId, chatId);
+    const mine = message !== undefined && (message.senderId === provider.getProfile().userId || message.senderId === ownSquareSenders.get(chatId));
+    if (!message || mine || message.contentType === "CHATEVENT" || message.senderRole !== undefined) return fail(socket, "INVALID_REQUEST", requestId);
+    if (message.unsent) return send(socket, { type: "message:deleted", requestId, chatId, messageId });
+    if (!botDeleteLimiter.allow()) return fail(socket, "RATE_LIMITED", requestId);
+    const account = generation;
+    try {
+      await provider.deleteMessage({ channelId: chatId, kind: channel.kind }, messageId);
+      if (account !== generation) return;
+      takeBack(chatId, messageId);
+      console.info(`MESSAGE_DELETED chat=${chatId} message=${messageId}`);
+    } catch (error) {
+      if (account !== generation) return;
+      logFailure("MESSAGE_DELETE_FAILED", error);
+      return fail(socket, "MESSAGE_DELETE_FAILED", requestId);
+    }
+    if (login.state === "ready") send(socket, { type: "message:deleted", requestId, chatId, messageId });
+  }
+
+  /** An OpenChat's managers (owner and co-admins) as member ids; undefined when LINE cannot tell (nobody extra is tagged then). */
+  async function managerIds(chatId: string): Promise<Set<string> | undefined> {
+    if (typeof provider.chatManagers !== "function") return undefined;
+    try {
+      return new Set((await provider.chatManagers(chatId)).map((manager) => manager.userId));
+    } catch (error) {
+      const code = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      console.warn(`MANAGERS_FAILED chat=${chatId} code=${code}`);
+      return undefined;
+    }
+  }
+
+  /** Read-only: an OpenChat's owner and co-admins (LINE's crown), owner first, for a bot in its scope. */
+  async function handleManagers(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const requestId = requestIdOf(frame);
+    const chatId = typeof frame.chatId === "string" ? frame.chatId : undefined;
+    if (!requestId || !chatId) return fail(socket, "INVALID_REQUEST", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square" || typeof provider.chatManagers !== "function") return fail(socket, "MANAGERS_UNSUPPORTED", requestId);
+    const account = generation;
+    try {
+      const managers = await provider.chatManagers(chatId);
+      if (account !== generation || login.state !== "ready") return;
+      send(socket, { type: "managers", requestId, chatId, managers: managers.map(({ userId, name, role }) => ({ userId, name, role })) });
+    } catch (error) {
+      if (account !== generation) return;
+      const code = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      console.warn(`MANAGERS_FAILED chat=${chatId} code=${code}`);
+      return fail(socket, "MANAGERS_FAILED", requestId);
+    }
+  }
+
+  /** Read-only: an OpenChat's own invitation links (existing ones only), for telling its own QR codes from others'. */
+  async function handleOwnInvite(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const requestId = requestIdOf(frame);
+    const chatId = typeof frame.chatId === "string" ? frame.chatId : undefined;
+    if (!requestId || !chatId) return fail(socket, "INVALID_REQUEST", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square" || typeof provider.ownInvite !== "function") return fail(socket, "INVITE_UNSUPPORTED", requestId);
+    const account = generation;
+    try {
+      const { squareMid, links } = await provider.ownInvite(chatId);
+      if (account !== generation || login.state !== "ready") return;
+      send(socket, { type: "invite:own", requestId, chatId, squareMid, links });
+    } catch (error) {
+      if (account !== generation) return;
+      const code = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      console.warn(`INVITE_OWN_FAILED chat=${chatId} code=${code}`);
+      return fail(socket, "INVITE_OWN_FAILED", requestId);
+    }
+  }
+
+  /** Read-only: which OpenChat a ticket belongs to. Never joins; the caller must name a chat it may reach. */
+  async function handleInviteLookup(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const requestId = requestIdOf(frame);
+    const chatId = typeof frame.chatId === "string" ? frame.chatId : undefined;
+    const ticket = typeof frame.ticket === "string" ? frame.ticket : undefined;
+    if (!requestId || !chatId || !ticket || !/^[\w-]{4,100}$/.test(ticket)) return fail(socket, "INVALID_REQUEST", requestId);
+    if (login.state !== "ready" || !store.channelOf(chatId) || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (typeof provider.lookupInvite !== "function") return fail(socket, "INVITE_UNSUPPORTED", requestId);
+    const account = generation;
+    try {
+      const found = await provider.lookupInvite(ticket);
+      if (account !== generation || login.state !== "ready") return;
+      const info: Omit<Extract<ServerFrame, { type: "invite:lookup" }>, "type" | "requestId" | "chatId" | "found"> = {};
+      if (found) {
+        info.squareMid = found.squareMid;
+        if (found.chatMid !== undefined) info.chatMid = found.chatMid;
+        if (found.chatName !== undefined) info.chatName = found.chatName;
+        if (found.chatMemberCount !== undefined) info.chatMemberCount = found.chatMemberCount;
+        if (found.squareName !== undefined) info.squareName = found.squareName;
+        if (found.squareMemberCount !== undefined) info.squareMemberCount = found.squareMemberCount;
+      }
+      send(socket, { type: "invite:lookup", requestId, chatId, found: found !== undefined, ...info });
+    } catch (error) {
+      if (account !== generation) return;
+      const code = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      console.warn(`INVITE_LOOKUP_FAILED code=${code}`);
+      return fail(socket, "INVITE_LOOKUP_FAILED", requestId);
+    }
+  }
+
+  /**
+   * Deletes one note (記事本 post) of an OpenChat the bot may reach; this account must be a manager there. The provider
+   * re-reads the note, refuses this account's own and managers' notes, and remembers what it already deleted.
+   */
+  async function handleNoteDelete(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const requestId = requestIdOf(frame);
+    const chatId = typeof frame.chatId === "string" ? frame.chatId : undefined;
+    const postId = typeof frame.postId === "string" ? frame.postId : undefined;
+    if (!requestId || !chatId || !postId || !/^[A-Za-z0-9_-]{1,64}$/.test(postId)) return fail(socket, "INVALID_REQUEST", requestId);
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square" || typeof provider.deleteNote !== "function") return fail(socket, "NOTE_DELETE_UNSUPPORTED", requestId);
+    if (!botDeleteLimiter.allow()) return fail(socket, "RATE_LIMITED", requestId);
+    const account = generation;
+    try {
+      const { already } = await provider.deleteNote(chatId, postId);
+      if (account !== generation) return;
+      console.info(`NOTE_DELETED chat=${chatId} post=${postId}`);
+      if (login.state === "ready") send(socket, { type: "note:deleted", requestId, chatId, postId, ...(already ? { already: true as const } : {}) });
+    } catch (error) {
+      if (account !== generation) return;
+      const reason = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      const code = reason === "NOTE_DELETE_FORBIDDEN" || reason === "NOTE_NOT_FOUND" || reason === "NOTE_PROTECTED" ? reason : "NOTE_DELETE_FAILED";
+      // Only the code goes to the local log, never the note's content.
+      logFailure(code, new Error(reason));
+      return fail(socket, code, requestId);
+    }
+  }
+
+  /** Read-only: an OpenChat's recent notes (記事本) for a moderation bot, in a chat the bot may reach. */
+  async function handleNotes(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const requestId = requestIdOf(frame);
+    const chatId = typeof frame.chatId === "string" ? frame.chatId : undefined;
+    if (!requestId || !chatId) return fail(socket, "INVALID_REQUEST", requestId);
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square" || typeof provider.listNotes !== "function") return fail(socket, "NOTES_UNSUPPORTED", requestId);
+    const account = generation;
+    try {
+      const limit = Number.isInteger(frame.limit) && (frame.limit as number) > 0 ? Math.min(frame.limit as number, 50) : 20;
+      const notes = await provider.listNotes(chatId, limit);
+      if (account !== generation || login.state !== "ready") return;
+      send(socket, { type: "notes", requestId, chatId, notes });
+    } catch (error) {
+      if (account !== generation) return;
+      const code = String((error as Error)?.message ?? "").replace(/[^\w-]/g, "").slice(0, 40) || "UNKNOWN";
+      console.warn(`NOTES_FAILED chat=${chatId} code=${code}`);
+      return fail(socket, "NOTES_FAILED", requestId);
+    }
+  }
+
+  /**
+   * Hands a moderation bot the picture of an image message this server has shown (PNG, JPEG or GIF by
+   * content, at most 5 MB), so it can look for scam QR codes. Nothing else: no videos, files or stickers.
+   */
+  /** Read-only: one OpenChat thread's messages for a bot (in its scope). Never joins or marks read. */
+  async function handleBotThread(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const parsed = parseThreadFetch(frame);
+    if (!parsed.ok) return fail(socket, "INVALID_REQUEST", parsed.requestId);
+    const { requestId, chatId, threadId, limit } = parsed.value;
+    const channel = store.channelOf(chatId);
+    if (login.state !== "ready" || !channel || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    if (channel.kind !== "square" || !provider.fetchSquareThread) return fail(socket, "THREADS_UNSUPPORTED", requestId);
+    const account = generation;
+    try {
+      const messages = await provider.fetchSquareThread(chatId, threadId, limit);
+      if (account !== generation || login.state !== "ready") return;
+      send(socket, { type: "thread", requestId, chatId, threadId, messages });
+    } catch (error) {
+      if (account !== generation) return;
+      logFailure("THREAD_FAILED", error);
+      fail(socket, "THREAD_FAILED", requestId);
+    }
+  }
+
+  async function handleBotMedia(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const parsed = parseMessageRequest(frame);
+    if (!parsed.ok) return fail(socket, "INVALID_REQUEST", parsed.requestId);
+    const { requestId, chatId, messageId } = parsed.value;
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    if (login.state !== "ready" || !store.channelOf(chatId) || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    const message = store.get(messageId, chatId);
+    if (!message || message.unsent || message.contentType !== "IMAGE" || message.mediaId !== `msg-${messageId}`) return fail(socket, "INVALID_REQUEST", requestId);
+    if (!botMediaLimiter.allow()) return fail(socket, "RATE_LIMITED", requestId);
+    const account = generation;
+    try {
+      const picture = await media.get(message.mediaId);
+      if (account !== generation || login.state !== "ready") return;
+      const mime = picture ? sniffImage(picture.bytes) : undefined;
+      if (!picture || !mime || picture.bytes.length > BOT_MEDIA_MAX_BYTES) return fail(socket, "MEDIA_FAILED", requestId);
+      send(socket, { type: "media", requestId, chatId, messageId, mime, data: picture.bytes.toString("base64") });
+    } catch (error) {
+      if (account !== generation) return;
+      logFailure("MEDIA_FAILED", error);
+      fail(socket, "MEDIA_FAILED", requestId);
+    }
+  }
+
+  /**
+   * Bot-only: the bytes of a received FILE message (e.g. a PDF), so the guard can look for group links / QR codes inside.
+   * Same scope, moderation switch and rate limit as media:fetch; capped at BOT_FILE_MAX_BYTES. The hub keeps nothing extra.
+   */
+  async function handleBotFile(socket: WebSocket, frame: Record<string, unknown>, scope: ReadonlySet<string>): Promise<void> {
+    const parsed = parseMessageRequest(frame);
+    if (!parsed.ok) return fail(socket, "INVALID_REQUEST", parsed.requestId);
+    const { requestId, chatId, messageId } = parsed.value;
+    if (!config.api.moderation) return fail(socket, "MODERATION_UNAVAILABLE", requestId);
+    if (login.state !== "ready" || !store.channelOf(chatId) || !scope.has(chatId)) return fail(socket, "UNKNOWN_CHAT", requestId);
+    const message = store.get(messageId, chatId);
+    const card = message?.card;
+    if (!message || message.unsent || card?.kind !== "file" || card.fileId !== `file-${messageId}`) return fail(socket, "INVALID_REQUEST", requestId);
+    if (typeof card.size === "number" && card.size > BOT_FILE_MAX_BYTES) return fail(socket, "MEDIA_FAILED", requestId);
+    if (!botMediaLimiter.allow()) return fail(socket, "RATE_LIMITED", requestId);
+    const account = generation;
+    try {
+      const file = await media.get(card.fileId);
+      if (account !== generation || login.state !== "ready") return;
+      if (!file || file.bytes.length > BOT_FILE_MAX_BYTES) return fail(socket, "MEDIA_FAILED", requestId);
+      send(socket, { type: "file", requestId, chatId, messageId, name: card.name, data: file.bytes.toString("base64") });
+    } catch (error) {
+      if (account !== generation) return;
+      logFailure("MEDIA_FAILED", error);
+      fail(socket, "MEDIA_FAILED", requestId);
     }
   }
 
@@ -544,6 +881,7 @@ export function createHub(options: HubOptions): Hub {
       seenReads.clear();
       readFetches.clear();
       ownSquareSenders.clear();
+      removedMembers.clear();
       status = "starting";
     }
     broadcastAll({ type: "auth:state", state });
@@ -610,6 +948,41 @@ export function createHub(options: HubOptions): Hub {
         case "profile:get":
           if (!historyLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
           else handleProfile(socket, frame as Record<string, unknown>);
+          return;
+        case "member:remove":
+          void handleRemove(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "media:fetch":
+          void handleBotMedia(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "file:fetch":
+          void handleBotFile(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "thread:fetch":
+          if (!historyLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
+          else void handleBotThread(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "message:delete":
+          void handleBotDelete(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "notes:list":
+          if (!historyLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
+          else void handleNotes(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "note:delete":
+          void handleNoteDelete(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "invite:own":
+          if (!historyLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
+          else void handleOwnInvite(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "invite:lookup":
+          if (!botInviteLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
+          else void handleInviteLookup(socket, frame as Record<string, unknown>, botScope);
+          return;
+        case "managers:list":
+          if (!historyLimiter.allow()) fail(socket, "RATE_LIMITED", requestIdOf(frame as Record<string, unknown>));
+          else void handleManagers(socket, frame as Record<string, unknown>, botScope);
           return;
         default:
           fail(socket, "UNKNOWN_TYPE");
@@ -716,6 +1089,11 @@ export function createHub(options: HubOptions): Hub {
     },
     handleMessage: ingest,
     handleUnsend: takeBack,
+    handleNoteStatus(chatIds, noteCount, latestCreatedAt) {
+      if (login.state !== "ready") return;
+      const visible = chatIds.filter((chatId) => botScope.has(chatId));
+      if (visible.length) broadcastBots({ type: "note:status", chatIds: visible, ...(noteCount !== undefined ? { noteCount } : {}), ...(latestCreatedAt !== undefined ? { latestCreatedAt } : {}) });
+    },
     handleReactions(chatId, messageId, reactions) {
       if (login.state === "ready") updateReactions(chatId, messageId, reactions);
     },

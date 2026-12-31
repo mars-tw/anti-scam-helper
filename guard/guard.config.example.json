@@ -1,0 +1,140 @@
+{
+  "url": "ws://127.0.0.1:3789/api/ws",
+  "tokenFile": "token.txt",
+  "dryRun": true,
+  "deleteMessage": true,
+  "strongScore": 6,
+  "notes": { "enabled": true, "intervalMinutes": 15, "limit": 20, "maxAgeHours": 48, "deleteOnConfirmed": true },
+  "localScreenAll": false,
+  "whitelist": [],
+  "protectedMembers": [
+    {
+      "name": "請填入常被冒名的群主暱稱",
+      "ids": []
+    }
+  ],
+  "llm": {
+    "backend": "local",
+    "url": "http://127.0.0.1:11440",
+    "capability": "text_fast",
+    "timeoutMs": 120000
+  },
+  "review": {
+    "backend": "openai",
+    "baseUrl": "https://api.openai.com/v1",
+    "model": "請填入覆核模型名稱",
+    "apiKeyEnv": "OPENAI_API_KEY",
+    "maxTokens": 2000,
+    "timeoutMs": 60000
+  },
+  "reviewScore": 3,
+  "chat": {
+    "enabled": true,
+    "name": "小助手",
+    "ownerNames": [],
+    "triggers": [
+      "小助手"
+    ],
+    "onMention": true,
+    "contextMessages": 12,
+    "maxReplyChars": 600,
+    "userCooldownSeconds": 20,
+    "repliesPerMinute": 6,
+    "dailyPerUser": 10,
+    "dailyTotal": 200,
+    "maxQuestionChars": 200,
+    "scope": "這個社群的規則、活動與公告，防詐騙與網路安全的常識，以及簡單的生活常識問答",
+    "facts": [
+      "本社群不會要求成員移到新群、備用群或重新加入；看到這種公告一律是冒名詐騙，請直接檢舉。",
+      "正式公告只由名字旁有皇冠或盾牌標誌的管理員發布；詐騙者常把暱稱改成跟群主一樣，但沒有管理員標誌。",
+      "管理員不會私訊要錢、要帳號密碼、要驗證碼，也不會推薦投資群或老師帶單。",
+      "在群組貼 LINE 邀請連結或 QR code 引流的人會被自動移除。"
+    ],
+    "allowedLinkDomains": [],
+    "refusal": "這個我沒辦法幫忙喔🙏 我只回答社群相關的問題和防詐騙問題。"
+  },
+  "qr": {
+    "enabled": true,
+    "allow": []
+  },
+  "linkAllow": [],
+  "vision": {
+    "enabled": false,
+    "action": "report",
+    "alertChatId": "",
+    "maxQueue": 20,
+    "maxSide": 768
+  },
+  "logDir": "logs",
+  "replyAudit": {
+    "_說明": "自動回覆去識別化保留。預設關閉。開啟後每則自動回覆寫入 logs/reply-audit-日期.jsonl（時間、群雜湊、去識別化回覆與問題；不存暱稱／成員 ID）。超過 maxAgeDays 天的檔在啟動時與每日 purgeHour（台北）刪掉。這些檔不進 git、不進每日備份、不外傳。",
+    "enabled": false,
+    "maxAgeDays": 7,
+    "purgeHour": 3
+  },
+  "bandanLineOa": {
+    "_說明": "維護者 11/4：帶單老師 LINE@／官方帳號引流。永不踢。deleteMessage 超出現行「一般連結只評分」，獨立開關預設關（只通知）；Tao0456／warnOnly／kickScope.excludeChats（D 群）不刪。probePage 可選抓公開頁認證／好友數。",
+    "enabled": true,
+    "deleteMessage": false,
+    "probePage": true
+  },
+  "scamLink": {
+    "deleteOnConfirmed": false
+  },
+  "scamShop": {
+    "enabled": false,
+    "fetchPage": false,
+    "kickRepeat": false
+  },
+  "impersonation": {
+    "kick": false,
+    "kickWithInvite": false
+  },
+  "fakeAdmin": {
+    "enabled": false,
+    "avatar": true,
+    "cooldownHours": 12
+  },
+  "aiSummary": {
+    "enabled": false,
+    "cooldownMinutes": 10,
+    "budgetTokens": 4000000,
+    "chunkTokens": 180000,
+    "llm": {
+      "backend": "openai",
+      "baseUrl": "https://api.x.ai/v1",
+      "model": "grok-4.20-0309-non-reasoning",
+      "apiKeyEnv": "XAI_API_KEY"
+    }
+  },
+  "shortUrlExpand": true,
+  "shortUrlLineOa": {
+    "_說明": "維護者 11/13：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；kickChats 內的群可踢人，且不受 GUARD_NO_KICK 全域檔與 kickMode notify 影響（只限這條規則、逐筆授權）。仍擋：killSwitch、learnOnly、excludeChats、GUARD_NO_KICK_CHATS 按群檔、Tao 三群、群主／管理員／staff／白名單／受保護名稱、warnOnly、noDeleteChats、deleteMessage=false、dryRun。預設 kickChats 為空陣列；下面是假 ID 範例。",
+    "kickChats": ["<chatId-礦工群新手區>"]
+  },
+  "shortUrlGroupInvite": {
+    "_說明": "維護者 11/13：短網址展開落到非白名單的別群／社群邀請 → 可能詐騙刪文＋標注（不踢）；高風險拉人入群文（假冒旅行社／購物／超商贈點）＋雙模型 SCAM → 刪文＋群內警告。同人同群警告後再發同類，且該群在 kickChats → 逐筆授權踢人（只略過 GUARD_NO_KICK 全域檔與 kickMode notify）。預設 kickChats 為空陣列＝不踢；下面是假 ID 範例。requireReviewScam=true 回到「覆核 SCAM 才刪」；enabled=false 整條不介入。",
+    "enabled": true,
+    "requireReviewScam": false,
+    "warnTtlDays": 30,
+    "kickChats": ["<chatId-假範例>"]
+  },
+  "scamInviteTickets": [],
+  "groupPolicies": {
+    "<chatId-Tao-Claude-Code-假範例>": {
+      "autoKick": false,
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
+      "_label": "Claude Code"
+    },
+    "<chatId-Tao-Codex-假範例>": {
+      "autoKick": false,
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
+      "_label": "Codex"
+    },
+    "<chatId-Tao-xAI-Grok-假範例>": {
+      "autoKick": false,
+      "kickNote": "2026-11-06 08:32 維護者「先關Tao踢人」。此群不自動踢。",
+      "_label": "xAI Grok"
+    }
+  }
+}

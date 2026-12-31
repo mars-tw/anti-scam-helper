@@ -1,4 +1,4 @@
-import type { MemberRole, Mention, TextMention } from "../model/dto.js";
+import type { ChatManager, MemberRole, Mention, TextMention } from "../model/dto.js";
 
 const MAX_RECEIVED_MENTIONS = 100;
 // Talk mids start with u, OpenChat member mids with p; anything odd is dropped.
@@ -9,6 +9,33 @@ export function memberRole(role: unknown): MemberRole | undefined {
   if (role === "ADMIN" || role === 1) return "admin";
   if (role === "CO_ADMIN" || role === 2) return "coAdmin";
   return undefined;
+}
+
+const SQUARE_MEMBER = /^p[0-9a-f]{32}$/;
+const MANAGER_NAME_MAX = 100;
+
+/**
+ * The managers in a searchSquareMembers reply: the owner (ADMIN) and co-admins (CO_ADMIN) still in the community, each
+ * once, in LINE's order. Other roles, other membership states and odd ids are dropped; names are cut to 100 characters.
+ */
+export function readManagers(members: unknown): ChatManager[] {
+  const managers: ChatManager[] = [];
+  const seen = new Set<string>();
+  for (const raw of Array.isArray(members) ? members : []) {
+    const member = (raw ?? {}) as { squareMemberMid?: unknown; displayName?: unknown; role?: unknown; membershipState?: unknown };
+    const role = memberRole(member.role);
+    const userId = member.squareMemberMid;
+    if (!role || typeof userId !== "string" || !SQUARE_MEMBER.test(userId) || seen.has(userId)) continue;
+    if (member.membershipState !== undefined && member.membershipState !== "JOINED" && member.membershipState !== 2) continue;
+    seen.add(userId);
+    managers.push({ userId, name: typeof member.displayName === "string" ? member.displayName.slice(0, MANAGER_NAME_MAX) : "", role });
+  }
+  return managers;
+}
+
+/** The owner first, as LINE's @ list shows them; co-admins keep LINE's order; at most `max`. */
+export function orderManagers(managers: readonly ChatManager[], max: number): ChatManager[] {
+  return [...managers.filter((manager) => manager.role === "admin"), ...managers.filter((manager) => manager.role !== "admin")].slice(0, Math.max(0, max));
 }
 
 /** LINE's MENTION metadata: ranges are UTF-16 offsets into the text, as strings. */

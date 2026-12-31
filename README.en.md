@@ -1,6 +1,8 @@
 [繁體中文](README.md) ｜ **English** ｜ [日本語](README.ja.md)
 
-# LINE.js
+# 反詐小幫手 (Anti-Scam Helper)
+
+An anti-scam bot for LINE groups and OpenChat, built on LINE.js.
 
 A local TypeScript LINE web client that connects to LINE using the pinned [@evex/linejs v3.4.2](https://github.com/evex-dev/linejs/tree/v3.4.2), synchronizes channels and messages over WebSocket, and serves the web interface over HTTP on the same port.
 
@@ -11,6 +13,16 @@ A local TypeScript LINE web client that connects to LINE using the pinned [@evex
 The complete goal includes QR login/logout, session reuse, lists of friends/groups/chat rooms/OpenChat, live messages and edit events, paginated history, sending text/images/stickers, and displaying images/GIFs/videos/voice messages/stickers, and downloading files; an optional scam-probability check of other people's text messages uses TypeSafe Jev. Public deployment, multiple accounts, calls, and package publishing are out of scope; features not yet delivered are subject to their Gate status.
 
 This project uses unofficial LINE APIs and may cause account restrictions or bans. **Verify with a secondary account first**; do not test directly with your main account.
+
+**Step-by-step beginner guide**: [LINE Group Anti-Scam Gatekeeper Quickstart (中文 / English)](docs/gatekeeper-quickstart.md)
+
+**Anti-scam guard quick start** (full steps in [guard/DEPLOY.md](guard/DEPLOY.md); settings in [guard/README.md](guard/README.md)):
+1. Node.js **≥ 22** (`node -v`; if the system `node` is too old, install Node 22 separately) and a **secondary** LINE account. To remove OpenChat members, that account must be an OpenChat administrator or co-administrator.
+2. `git clone https://github.com/mars-tw/anti-scam-helper.git && cd anti-scam-helper && npm install && npm run build && npm install --prefix guard`.
+3. If you use a proxy, set it up **before** logging in. After `npm start`, run `npm run cli -- login`, scan the QR code shown in the terminal with your phone, and enter the PIN (the QR code and PIN appear only in the terminal and are never written to a file; if your terminal cannot draw the QR code, use the web login instead — see [guard/DEPLOY.md](guard/DEPLOY.md)).
+4. In `config.yaml`, set `api.enabled: true`, `api.chats` and `api.moderation: true`; after restarting, generate a Token with `npm run -s cli -- token --yes`.
+5. Copy `guard/guard.config.*.example.json` to `guard/guard.config.json`. Optional settings: tiered patrol (first pass with a local model, review through an OpenAI-compatible or Responses endpoint), the `linkAllow` allowlist for your own group's invite links, per-group admin notifications, and replying only to @ mentions.
+6. **Start with `dryRun: true`** and enable removals only after you have confirmed there are no false positives; run it under pm2 with `ecosystem.config.example.cjs`, and use `pm2 save && pm2 startup` to start it at boot.
 
 **Quick navigation**: [Installation and startup](#installation-and-startup)｜[Management scripts](#management-scripts)｜[Configuration](#configuration)｜[Bot API](#bot-apiapiws)｜[Terminal interface (CLI)](#terminal-interface-cli)｜[Version updates](#version-updates)｜[Security policy](SECURITY.md)
 
@@ -95,6 +107,7 @@ SessionStorage in `src/line/session.ts` follows the linejs FileStorage contract,
 - WS frame: at most 256KB; text: at most 8000 characters.
 - Sending: at most 5 sends per second per WS connection. Media uploads: at most 10MB per image (PNG/JPEG/GIF), at most 50MB per video (MP4/MOV; configurable with `limits.uploadVideoMaxBytes`, capped at 200MB; the entire video is temporarily held in memory), and at most 5 uploads per minute per connection.
 - Received media and files: at most 50MB each (`limits.downloadMaxBytes`); larger items show only a type label (a file download fails).
+- Outbound proxy (optional, added in this fork): set the `LINEJS_PROXY` environment variable, or put `proxy.txt` (git-ignored; copy `proxy.example.txt` and fill in your own proxy) in the project root, containing a URL (`http://user:pass@host:port`, `socks5://…`) or the single `host:port:user:pass` line many proxy providers hand out. Every connection to LINE (including the HTTP/2 stream for live events) and the server's other outbound HTTPS requests then go through the proxy. Startup prints only the proxy's host and port, never the credentials; a malformed setting stops startup instead of silently connecting directly. With neither set, connections are direct.
 - Bot API: disabled by default; `api.enabled`, `api.chats` (required, at least one chat room id), and `api.sendsPerMinute` (20 by default, ≤120). See [Bot API](#bot-apiapiws) for details.
 - Scam check (optional): put a [TypeSafe](https://console.typesafe.ai/keys) API key in `jev.token` and restart; right-clicking (long-pressing on touch screens) **a text message from someone else** in the web interface then offers 「詐騙機率分析」 (Scam probability check), which uses TypeSafe's Jev decision model to estimate the probability that it is a scam (> 80% likely, ≤ 20% unlikely, uncertain in between) and the kind of scam it most resembles. Only that one message's text is sent to `api.typesafe.ai` (the server uses its own cached copy, never text supplied by the page; no sender or chat information), each check is billed by TypeSafe, and each web connection may run at most 10 checks per minute. Bots can also check messages in `api.chats` with `scam:check` on the [Bot API](#bot-apiapiws) (at most 10 per minute across all bots). The key stays on the server: it is never sent to the page or logged. `jev.model` defaults to the pinned `jev-1.13.0`. The result is a model estimate for reference only. Leave `token` empty or omit it to disable the feature.
 

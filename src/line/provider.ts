@@ -1,11 +1,12 @@
+import { threadMessagesFromEvents, type ThreadEvent, type ThreadEventRaw } from "./threads.js";
 import { Client } from "@evex/linejs";
 import { BaseClient, type Device, type FetchLike } from "@evex/linejs/base";
 import { LINEStruct } from "@evex/linejs/thrift";
 import type { Message as LineMessage, SquareMessage as LineSquareMessage } from "@evex/linejs-types";
 import { avatarMediaId, mp4DurationMs, sniffImage, sniffMedia, type AvatarHost, type MediaBytes } from "../media/service.js";
-import type { Channel, ChannelRef, HistoryPage, MemberRole, Mention, Message, Profile, ReactionKind, Reactions, ReadPosition, StickerPackage } from "../model/dto.js";
+import type { Note, Channel, ChannelRef, ChatManager, HistoryPage, MemberRole, Mention, Message, Profile, ReactionKind, Reactions, ReadPosition, StickerPackage } from "../model/dto.js";
 import { withMyReaction } from "../model/store.js";
-import { memberRole, mentionMetadata, parseMentions, replyTarget } from "./members.js";
+import { memberRole, mentionMetadata, orderManagers, parseMentions, readManagers, replyTarget } from "./members.js";
 import { parseEmojis } from "./emoji.js";
 import { parseCheckedOperation, parseReadOperation, parseReadRanges, parseUnsendOperation } from "./read.js";
 import { parseOwnedProducts, parsePackageMeta, type PackageMeta } from "./stickers.js";
@@ -13,6 +14,16 @@ import { chatEventMids, chatEventText, isChatEvent } from "./chatEvent.js";
 import { contentTypeName, messageCard } from "./cards.js";
 import { isEmptySquareStatus, squareReactions, talkReactions } from "./reactions.js";
 import { SessionStorage } from "./session.js";
+import { LivenessMonitor, type LivenessOptions, type StaleReason } from "./liveness.js";
+import { describeFailure, requestTrail } from "../errorLog.js";
+
+// LINE's encrypted LEGY gateway (gf.line.naver.jp/enc) has answered Talk calls with an empty HTTP 404
+// since 2026-11-18 (evex-dev/linejs#280): getProfile fails right after a QR approval, so the new session
+// is never activated. Plain /S4 still validates V3 tokens. Default to plain; LINEJS_LEGY_ENCRYPTED=auto|true restores.
+function legyEncrypted(): boolean | "auto" {
+  const value = (process.env.LINEJS_LEGY_ENCRYPTED ?? "false").trim().toLowerCase();
+  return value === "auto" ? "auto" : value === "true";
+}
 
 export interface QRCallbacks {
   onQRUrl: (url: string) => void;
@@ -33,8 +44,15 @@ export interface ProviderEvents {
    * Talk chats have no parsed live event: their reactions come with the message and with history.
    */
   onReactions: (chatId: string, messageId: string, reactions: Reactions | undefined) => void;
+  /** An OpenChat's note count changed (NOTIFIED_UPDATE_SQUARE_NOTE_STATUS); `chatIds` are its chats this account is in. */
+  onNoteStatus?: (chatIds: string[], noteCount: number | undefined, latestCreatedAt: number | undefined) => void;
   onStatus: (state: "listening" | "reconnecting") => void;
   onError: (code: "SESSION_WRITE_FAILED" | "LINE_LISTEN_FAILED" | "MESSAGE_PARSE_FAILED") => void;
+  /**
+   * The LINE connection is dead although nothing errored (typically after the host was suspended).
+   * The provider does not recover by itself: the owner restarts the process (see main.ts).
+   */
+  onStale?: (reason: StaleReason, detail: { silentMs: number; jumpMs?: number }) => void;
 }
 
 export interface LogoutResult {
@@ -78,7 +96,88 @@ export interface LineProvider {
   unsendMessage(channel: ChannelRef, messageId: string): Promise<void>;
   /** Sets (or, with undefined, removes) this account's reaction to a message. */
   react(channel: ChannelRef, messageId: string, kind: ReactionKind | undefined): Promise<void>;
+  /** Removes another member: from a group, or from the whole OpenChat community (`p…` member id). Needs the rights to do so. */
+  removeMember(channel: ChannelRef, memberId: string): Promise<void>;
+  /** Deletes someone else's message for everyone; OpenChat only (as a manager). */
+  deleteMessage(channel: ChannelRef, messageId: string): Promise<void>;
+  /** Recent OpenChat notes (記事本), read-only, newest first. Optional: providers without notes leave it out. */
+  listNotes?(chatId: string, limit?: number): Promise<Note[]>;
+  /** Deletes someone else's note (記事本 post) of an OpenChat; needs manager rights. `already`: deleted before, LINE not called again. Optional. */
+  deleteNote?(chatId: string, postId: string): Promise<{ already: boolean }>;
+  /** Read-only: this OpenChat's own invitation links (community + chat) and its square mid. Never creates or resets a link. */
+  ownInvite?(chatId: string): Promise<{ squareMid: string; links: string[] }>;
+  /** Read-only: which OpenChat an invitation ticket belongs to (does not join). Undefined when LINE does not know it. */
+  lookupInvite?(ticket: string): Promise<InviteLookup | undefined>;
+  /**
+   * Read-only: the OpenChat's owner and co-admins (LINE's crown), owner first. They may be tagged even when they have
+   * not spoken lately, as in LINE's own @ list. Optional: providers without OpenChat leave it out.
+   */
+  chatManagers?(chatId: string): Promise<ChatManager[]>;
+  /**
+   * Read-only: one member's avatar id right now (維護者 12/2 20:08「改成 @ 誰都能馬上抓到頭貼」). OpenChat members are
+   * looked up with getSquareMember and must belong to this chat's community; group members with getContactsV2.
+   * `undefined`: LINE does not know the member (or not in this community); `{}`: known, no picture. Throws when LINE fails.
+   */
+  lookupMemberPicture?(channel: ChannelRef, memberId: string): Promise<{ pictureId?: string } | undefined>;
+  /** Read-only: messages of one OpenChat thread (討論串), oldest first. Never joins the thread. */
+  fetchSquareThread?(chatId: string, threadId: string, limit: number): Promise<Message[]>;
   close(): Promise<void>;
+}
+
+/** What LINE tells about the OpenChat behind an invitation ticket; absent fields were missing or unusable. */
+export interface InviteLookup {
+  squareMid: string;
+  chatMid?: string;
+  chatName?: string;
+  chatMemberCount?: number;
+  squareName?: string;
+  squareMemberCount?: number;
+}
+
+const INVITE_NAME_MAX = 100;
+// OpenChat managers (crown holders) per community: kept 30 minutes, at most 100 (two pages of searchSquareMembers).
+const MANAGERS_TTL_MS = 30 * 60_000;
+const MANAGERS_MAX = 100;
+const MANAGERS_PAGES = 2;
+const MANAGERS_CACHE_ENTRIES = 200;
+const INVITE_MID = /^[a-z][0-9a-f]{32}$/;
+const inviteField = (source: unknown, key: string): unknown =>
+  typeof source === "object" && source !== null ? (source as Record<string, unknown>)[key] : undefined;
+
+/** A display name from LINE: control characters removed, trimmed, at most 100 characters; undefined when nothing is left. */
+function inviteName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, "").trim();
+  const text = Array.from(clean).slice(0, INVITE_NAME_MAX).join("").trim();
+  return text || undefined;
+}
+
+/** A count from LINE: a finite integer >= 0 (a number, or an Int64 as bigint or digit string that fits a safe Number). */
+function inviteCount(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? value + 0 : undefined;
+  const digits = typeof value === "bigint" ? String(value) : value;
+  if (typeof digits !== "string" || !/^\d{1,16}$/.test(digits)) return undefined;
+  const count = Number(digits);
+  return Number.isSafeInteger(count) ? count : undefined;
+}
+
+/** The OpenChat of an invitation reply; undefined when the reply has no square mid. Every other field is optional and read defensively. */
+function readInviteLookup(reply: unknown): InviteLookup | undefined {
+  const squareMid = inviteField(inviteField(reply, "square"), "mid");
+  if (typeof squareMid !== "string") return undefined;
+  const result: InviteLookup = { squareMid };
+  const chat = inviteField(reply, "chat");
+  const chatMid = inviteField(chat, "squareChatMid");
+  if (typeof chatMid === "string" && INVITE_MID.test(chatMid)) result.chatMid = chatMid;
+  const chatName = inviteName(inviteField(chat, "name"));
+  if (chatName !== undefined) result.chatName = chatName;
+  const chatMemberCount = inviteCount(inviteField(inviteField(reply, "chatStatus"), "memberCount"));
+  if (chatMemberCount !== undefined) result.chatMemberCount = chatMemberCount;
+  const squareName = inviteName(inviteField(inviteField(reply, "square"), "name"));
+  if (squareName !== undefined) result.squareName = squareName;
+  const squareMemberCount = inviteCount(inviteField(inviteField(reply, "squareStatus"), "memberCount"));
+  if (squareMemberCount !== undefined) result.squareMemberCount = squareMemberCount;
+  return result;
 }
 
 const UNKNOWN_MEMBER = "成員";
@@ -102,6 +201,9 @@ const LOOKUP_RETRY_MS = 5 * 60 * 1000;
 // Past this many remembered failures, expired ones are dropped (they no longer block a retry anyway).
 const MAX_LOOKUP_MISSES = 2000;
 const TALK_USER_MID = /^u[0-9a-f]{32}$/;
+/** OpenChat member ids (`p…`) as LINE hands them out; anything else is refused before calling LINE. */
+const SQUARE_MEMBER_MID = /^p[0-9a-f]{32}$/;
+const MAX_SQUARE_MEMBER_MEMO = 5000;
 const STICKER_PACKS_CACHE_MS = 10 * 60 * 1000;
 const PACK_META_CONCURRENCY = 4;
 const UNREAD_MAX_PAGES = 20;
@@ -164,6 +266,7 @@ export class EvexLineProvider implements LineProvider {
   // messages seen here, so the browser cannot use this session to probe arbitrary LINE objects.
   private mediaOrigins = new Map<string, { raw: LineMessage; square: boolean }>();
   private previewDecrypts = new Map<string, { raw: LineMessage; undecryptable: boolean }>();
+  private liveness?: LivenessMonitor;
 
   constructor(
     private readonly storage: SessionStorage,
@@ -171,10 +274,11 @@ export class EvexLineProvider implements LineProvider {
     private readonly events: ProviderEvents,
     private readonly fetch?: FetchLike,
     private readonly downloadMaxBytes = DEFAULT_DOWNLOAD_BYTES,
+    private readonly livenessOptions: Omit<LivenessOptions, "onStale"> = {},
   ) {}
 
   private createBase(): BaseClient {
-    const base = new BaseClient({ device: this.device, storage: this.storage, ...(this.fetch ? { fetch: this.fetch } : {}) });
+    const base = new BaseClient({ device: this.device, storage: this.storage, legy: { encrypted: legyEncrypted() }, ...(this.fetch ? { fetch: this.fetch } : {}) });
     // Helpers return Client only after login, too late to attach this listener.
     base.on("update:authtoken", (token) => {
       if (this.base !== base || this.loggingOut) return;
@@ -184,7 +288,17 @@ export class EvexLineProvider implements LineProvider {
         void this.close().catch(() => {});
       });
     });
-    base.on("log", ({ type }) => {
+    base.on("log", ({ type, data }) => {
+      // Record only: a bounded trail of request names and paths for the failure log (never headers, bodies or tokens).
+      requestTrail.record(type, data);
+      // Any inbound bytes on the PUSH stream (LINE pings it every ~30 s) prove the connection is alive.
+      if (typeof type === "string" && type.startsWith("[LEGY/PUSH] readByte")) {
+        if (this.base === base && this.liveness) {
+          this.liveness.touch();
+          if (this.liveness.activityCount === 1) console.info("LINE_PUSH_ALIVE（PUSH 連線有心跳）");
+        }
+        return;
+      }
       // Never forward upstream log data: it can contain authentication material.
       if (type !== "LegyPusherError" && type !== "LegyPusherError_cannot_init") return;
       setImmediate(() => {
@@ -211,7 +325,8 @@ export class EvexLineProvider implements LineProvider {
     base.authToken = token;
     try {
       await base.loginProcess.ready();
-    } catch {
+    } catch (error) {
+      try { console.error("LINE_RESTORE_FAILED", describeFailure(error, { recent: requestTrail })); } catch { /* never block restore */ }
       await this.storage.flush();
       base.authToken = undefined;
       return false;
@@ -227,7 +342,9 @@ export class EvexLineProvider implements LineProvider {
     base.on("pincall", callbacks.onPinCode);
     try {
       await base.loginProcess.withQrCode({});
+      console.info("[login] QR 已核准，權杖與 E2EE 金鑰已取得");
       await base.loginProcess.ready();
+      console.info("[login] getProfile 成功，啟用連線");
       await this.activate(base);
     } finally {
       base.off("qrcall", callbacks.onQRUrl);
@@ -290,6 +407,12 @@ export class EvexLineProvider implements LineProvider {
         if (typeof destroyed?.squareChatMid === "string" && typeof destroyed.messageId === "string" && /^\d{1,24}$/.test(destroyed.messageId)) {
           this.unsent(destroyed.squareChatMid, destroyed.messageId);
         }
+      } else if (type === "NOTIFIED_UPDATE_SQUARE_NOTE_STATUS" || type === "36") {
+        const update = event.payload?.notifiedUpdateSquareNoteStatus;
+        if (typeof update?.squareMid !== "string") return;
+        const count = Number(update.noteStatus?.noteCount);
+        const latest = Number(update.noteStatus?.latestCreatedAt);
+        this.events.onNoteStatus?.(this.chatsOfSquare(update.squareMid), Number.isFinite(count) ? count : undefined, Number.isFinite(latest) && latest > 0 ? latest : undefined);
       } else if (type === "NOTIFIED_UPDATE_MESSAGE_STATUS" || type === "46") {
         const update = event.payload?.notifiedUpdateMessageStatus;
         const status = update?.messageStatus?.contents?.messageReactionStatus;
@@ -302,7 +425,267 @@ export class EvexLineProvider implements LineProvider {
         }
       }
     });
+    this.startLiveness();
     this.listen();
+  }
+
+  private startLiveness(): void {
+    if (!this.events.onStale) return;
+    this.liveness?.stop();
+    this.liveness = new LivenessMonitor({
+      ...this.livenessOptions,
+      onStale: (reason, detail) => { if (!this.stopped) this.events.onStale?.(reason, detail); },
+    });
+    this.liveness.start();
+  }
+
+  /** OpenChat chat → its OpenChat (square) mid, learned from the chat list. */
+  private readonly squareOfChat = new Map<string, string>();
+
+  private chatsOfSquare(squareMid: string): string[] {
+    return [...this.squareOfChat].filter(([, square]) => square === squareMid).map(([chat]) => chat);
+  }
+
+  private readonly ownInviteCache = new Map<string, { at: number; value: { squareMid: string; links: string[] } }>();
+  private readonly inviteLookupCache = new Map<string, { at: number; value: InviteLookup | undefined }>();
+  // OpenChat managers per community (squareMid), and lookups in flight.
+  private readonly managersCache = new Map<string, { at: number; value: ChatManager[] }>();
+  private readonly managersLoading = new Map<string, Promise<ChatManager[]>>();
+
+  // Notes already deleted, keyed "squareMid:postId" (oldest first, at most 2000), and deletions in flight.
+  private readonly deletedNotes = new Set<string>();
+  private readonly deletingNotes = new Map<string, Promise<{ already: boolean }>>();
+
+  /** The OpenChat (square) mid of a chat: from the chat list cache, else asked from LINE. */
+  private async squareMidOf(client: Client, chatId: string): Promise<string> {
+    let squareMid = this.squareOfChat.get(chatId);
+    if (!squareMid) {
+      const chat = await client.base.square.getSquareChat({ squareChatMid: chatId });
+      const mid = (chat as { squareChat?: { squareMid?: unknown } } | undefined)?.squareChat?.squareMid;
+      if (typeof mid !== "string") throw new Error("NO_SQUARE");
+      squareMid = mid;
+      this.squareOfChat.set(chatId, mid);
+    }
+    return squareMid;
+  }
+
+  /**
+   * Every timeline (note) call goes through here. linejs keeps the timeline channel token and the headers (with the
+   * auth token) once fetched, so after an expiry or a token rotation every call answers 401 forever. On a 401 the
+   * cached token and headers are cleared (linejs fetches them again on the next call) and the call is made once more.
+   * Only one retry: a second 401 is returned or thrown as it is.
+   */
+  private async timelineCall<T>(client: Client, fn: () => Promise<T>): Promise<T> {
+    let first: T;
+    try {
+      first = await fn();
+    } catch (error) {
+      const failure = error as { status?: unknown; message?: unknown } | undefined;
+      if (!(failure?.status === 401 || String(failure?.message ?? "").includes("401"))) throw error;
+      this.resetTimelineToken(client);
+      return await fn();
+    }
+    const code = (first as { code?: unknown } | undefined)?.code;
+    if (code !== 401 && code !== "401") return first;
+    this.resetTimelineToken(client);
+    return await fn();
+  }
+
+  private resetTimelineToken(client: Client): void {
+    const timeline = client.base.timeline as unknown as { timelineToken?: string; timelineHeaders: Record<string, string | undefined> };
+    timeline.timelineToken = undefined;
+    timeline.timelineHeaders = {};
+    console.info("TIMELINE_TOKEN_RESET（記事本權杖 401，已清掉重取）");
+  }
+
+  /** A LINE reply code as a short, safe suffix for an error message. */
+  private noteCode(code: unknown): string {
+    const text = String(code ?? "NO_CODE");
+    return /^-?\d{1,10}$/.test(text) ? text : "BAD_CODE";
+  }
+
+  /** Re-reads the OpenChat's notes (same call as listNotes) and returns the post with this id, if any. */
+  private async findNote(client: Client, squareMid: string, postId: string): Promise<Record<string, any> | undefined> {
+    const reply = await this.timelineCall(client, () => client.base.timeline.listPost({ homeId: squareMid, sourceType: "TALKROOM" })) as { code?: unknown; result?: { feeds?: unknown[] } };
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    if (reply?.code !== 0) throw new Error(`NOTE_LIST_${this.noteCode(reply?.code)}`);
+    for (const feed of reply.result?.feeds ?? []) {
+      const post = (feed as { post?: Record<string, any> } | undefined)?.post;
+      if (post?.postInfo?.postId === postId) return post;
+    }
+    return undefined;
+  }
+
+  /**
+   * Deletes someone else's note (記事本 post) of the OpenChat a chat belongs to. This account must be a manager there;
+   * the note is re-read first, and never deleted when its author is this account, a manager, or cannot be told.
+   * The same note is deleted at most once: later calls answer `already`, parallel calls share one run.
+   */
+  async deleteNote(chatId: string, postId: string): Promise<{ already: boolean }> {
+    const client = this.client;
+    if (!client) throw new Error("NOT_READY");
+    const squareMid = await this.squareMidOf(client, chatId);
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    const key = `${squareMid}:${postId}`;
+    if (this.deletedNotes.has(key)) return { already: true };
+    const running = this.deletingNotes.get(key);
+    if (running) return running;
+    const job = this.runDeleteNote(client, squareMid, postId, key).finally(() => { this.deletingNotes.delete(key); });
+    this.deletingNotes.set(key, job);
+    return job;
+  }
+
+  private async runDeleteNote(client: Client, squareMid: string, postId: string, key: string): Promise<{ already: boolean }> {
+    const square = await client.base.square.getSquare({ squareMid }) as unknown as { myMembership?: { role?: unknown; squareMemberMid?: unknown } } | undefined;
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    const mine = square?.myMembership;
+    if (!memberRole(mine?.role)) throw new Error("NOTE_DELETE_FORBIDDEN");
+    const myMemberMid = typeof mine?.squareMemberMid === "string" ? mine.squareMemberMid : undefined;
+
+    const post = await this.findNote(client, squareMid, postId);
+    if (!post) throw new Error("NOTE_NOT_FOUND");
+    const writerMid = post.userInfo?.writerMid;
+    if (typeof writerMid !== "string" || !writerMid) throw new Error("NOTE_PROTECTED");
+    if (myMemberMid !== undefined && writerMid === myMemberMid) throw new Error("NOTE_PROTECTED");
+    let writerRole: unknown;
+    let known = false;
+    try {
+      const member = await client.base.square.getSquareMember({ squareMemberMid: writerMid }) as unknown as { squareMember?: { role?: unknown } } | undefined;
+      known = member?.squareMember !== undefined && member.squareMember !== null;
+      writerRole = member?.squareMember?.role;
+    } catch {
+      // The author cannot be looked up: not deleted.
+      known = false;
+    }
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    if (!known || memberRole(writerRole)) throw new Error("NOTE_PROTECTED");
+
+    const reply = await this.timelineCall(client, () => client.base.timeline.deletePost({ homeId: squareMid, postId })) as { code?: unknown };
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    if (reply?.code !== 0) throw new Error(`NOTE_DELETE_${this.noteCode(reply?.code)}`);
+
+    // linejs sends this call as POST with "x-lhm: GET"; whether LINE really deletes is checked by reading again.
+    const after = await this.findNote(client, squareMid, postId);
+    if (after) throw new Error("NOTE_DELETE_UNCONFIRMED");
+
+    this.deletedNotes.add(key);
+    while (this.deletedNotes.size > 2000) this.deletedNotes.delete(this.deletedNotes.values().next().value as string);
+    return { already: false };
+  }
+
+  /**
+   * Read-only: the invitation links LINE already shows for this OpenChat (getSquareChat + getSquare), cached 30 minutes.
+   * Only reads existing fields; never calls anything that issues, reissues or resets a ticket.
+   */
+  async ownInvite(chatId: string): Promise<{ squareMid: string; links: string[] }> {
+    const cached = this.ownInviteCache.get(chatId);
+    if (cached && Date.now() - cached.at < 30 * 60_000) return cached.value;
+    const client = this.client;
+    if (!client) throw new Error("NOT_READY");
+    const chat = await client.base.square.getSquareChat({ squareChatMid: chatId }) as { squareChat?: { squareMid?: unknown; invitationUrl?: unknown } } | undefined;
+    const squareMid = chat?.squareChat?.squareMid;
+    if (typeof squareMid !== "string") throw new Error("NO_SQUARE");
+    this.squareOfChat.set(chatId, squareMid);
+    const links: string[] = [];
+    if (typeof chat?.squareChat?.invitationUrl === "string" && chat.squareChat.invitationUrl) links.push(chat.squareChat.invitationUrl.slice(0, 300));
+    const square = await client.base.square.getSquare({ squareMid }) as { square?: { invitationURL?: unknown } } | undefined;
+    if (typeof square?.square?.invitationURL === "string" && square.square.invitationURL) links.push(square.square.invitationURL.slice(0, 300));
+    const value = { squareMid, links: [...new Set(links)] };
+    this.ownInviteCache.set(chatId, { at: Date.now(), value });
+    return value;
+  }
+
+  /**
+   * Read-only: this OpenChat community's managers, the owner (ADMIN) and co-admins (CO_ADMIN) that LINE marks with a
+   * crown and lists first in its @ picker (維護者 12/14「@的前幾位都會是管理員 有皇冠標誌的」). searchSquareMembers
+   * filtered by role, JOINED only, owner first, at most MANAGERS_MAX. Cached 30 minutes per community, one lookup at a
+   * time per community; a failure is not cached.
+   */
+  async chatManagers(chatId: string): Promise<ChatManager[]> {
+    const client = this.client;
+    if (!client) throw new Error("NOT_READY");
+    const squareMid = await this.squareMidOf(client, chatId);
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    const cached = this.managersCache.get(squareMid);
+    if (cached && Date.now() - cached.at < MANAGERS_TTL_MS) return cached.value;
+    const running = this.managersLoading.get(squareMid);
+    if (running) return running;
+    const job = this.loadManagers(client, squareMid).finally(() => { this.managersLoading.delete(squareMid); });
+    this.managersLoading.set(squareMid, job);
+    return job;
+  }
+
+  private async loadManagers(client: Client, squareMid: string): Promise<ChatManager[]> {
+    const found: ChatManager[] = [];
+    let continuationToken: string | undefined;
+    for (let page = 0; page < MANAGERS_PAGES; page += 1) {
+      const request = { squareMid, searchOption: { membershipState: "JOINED", memberRoles: ["ADMIN", "CO_ADMIN"] }, limit: 100, ...(continuationToken ? { continuationToken } : {}) };
+      const reply = await client.base.square.searchSquareMembers({ request } as never) as unknown as { members?: unknown; continuationToken?: unknown } | undefined;
+      if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+      for (const manager of readManagers(reply?.members)) if (!found.some((known) => known.userId === manager.userId)) found.push(manager);
+      continuationToken = typeof reply?.continuationToken === "string" && reply.continuationToken ? reply.continuationToken : undefined;
+      if (!continuationToken || found.length >= MANAGERS_MAX) break;
+    }
+    const value = orderManagers(found, MANAGERS_MAX);
+    this.managersCache.set(squareMid, { at: Date.now(), value });
+    while (this.managersCache.size > MANAGERS_CACHE_ENTRIES) this.managersCache.delete(this.managersCache.keys().next().value as string);
+    return value;
+  }
+
+  /** Read-only: the OpenChat an invitation ticket points to (findSquareByInvitationTicketV2; does not join). Cached 6 hours. */
+  async lookupInvite(ticket: string): Promise<InviteLookup | undefined> {
+    if (!/^[\w-]{4,100}$/.test(ticket)) throw new Error("BAD_TICKET");
+    const cached = this.inviteLookupCache.get(ticket);
+    if (cached && Date.now() - cached.at < 6 * 3_600_000) return cached.value;
+    const client = this.client;
+    if (!client) throw new Error("NOT_READY");
+    let value: InviteLookup | undefined;
+    try {
+      const reply = await client.base.square.findSquareByInvitationTicketV2({ request: { invitationTicket: ticket } });
+      value = readInviteLookup(reply);
+    } catch (error) {
+      // LINE answers an unknown or expired ticket with an error: remember "unknown" too, so a flood of one QR costs one call.
+      const code = String((error as { code?: unknown; message?: unknown })?.code ?? (error as Error)?.message ?? "");
+      if (!/NOT_FOUND|not.?found|INVALID|5\b/i.test(code)) throw error;
+      value = undefined;
+    }
+    if (this.inviteLookupCache.size >= 500) this.inviteLookupCache.delete(this.inviteLookupCache.keys().next().value as string);
+    this.inviteLookupCache.set(ticket, { at: Date.now(), value });
+    return value;
+  }
+
+  /**
+   * Recent notes (記事本) of the OpenChat a chat belongs to, read-only, newest first. LINE serves OpenChat notes
+   * from the note gateway (`/sn`, homeId = the square mid); the reply shape is not a documented contract, so every
+   * field is read defensively and anything unparsable is dropped. Throws with LINE's code when the call fails.
+   */
+  async listNotes(chatId: string, limit = 20): Promise<Note[]> {
+    const client = this.client;
+    if (!client) throw new Error("NOT_READY");
+    const squareMid = await this.squareMidOf(client, chatId);
+    const reply = await this.timelineCall(client, () => client.base.timeline.listPost({ homeId: squareMid, sourceType: "TALKROOM" })) as { code?: unknown; message?: unknown; result?: { feeds?: unknown[] } };
+    if (reply?.code !== 0) throw new Error(`NOTES_${String(reply?.code ?? "NO_CODE").slice(0, 20)}`);
+    const notes: Note[] = [];
+    for (const feed of reply.result?.feeds ?? []) {
+      const post = (feed as { post?: Record<string, any> } | undefined)?.post;
+      const info = post?.postInfo ?? {};
+      const postId = typeof info.postId === "string" ? info.postId : undefined;
+      const text = typeof post?.contents?.text === "string" ? post.contents.text : "";
+      const createdAt = Number(info.createdTime);
+      if (!postId || !Number.isFinite(createdAt)) continue;
+      const updatedAt = Number(info.updatedTime);
+      const writer = post?.userInfo ?? {};
+      notes.push({
+        postId: postId.slice(0, 64),
+        ...(typeof writer.writerMid === "string" ? { authorId: writer.writerMid } : {}),
+        ...(typeof writer.nickname === "string" ? { authorName: writer.nickname.slice(0, 100) } : {}),
+        text: text.slice(0, 4000),
+        createdAt,
+        ...(Number.isFinite(updatedAt) ? { updatedAt } : {}),
+      });
+      if (notes.length >= limit) break;
+    }
+    return notes.sort((a, b) => b.createdAt - a.createdAt);
   }
 
   /** The message's media is no longer fetchable through us, and the hub replaces what it shows. */
@@ -341,12 +724,40 @@ export class EvexLineProvider implements LineProvider {
     const message = raw.message;
     // History events carry the sender's display name; live events only carry a member mid.
     if (senderName) this.rememberName(message.from, senderName);
-    return this.toMessage({
+    return this.withThread(this.toMessage({
       id: message.id, channelId: message.to, channelKind: "square", senderId: message.from, text: message.text, contentType: String(message.contentType),
       createdTime: message.createdTime, encrypted: (message.chunks?.length ?? 0) > 0, metadata: message.contentMetadata,
       mediaId: preview ? undefined : this.rememberMedia(message, true), replyTo: replyTarget(message.messageRelationType, message.relatedMessageId), location: message.location,
       reactions: squareReactions(reactionStatus),
-    });
+    }), raw);
+  }
+
+  private withThread(message: Message, raw: LineSquareMessage): Message {
+    const info = (raw as { threadInfo?: { chatThreadMid?: string; threadRoot?: boolean } }).threadInfo;
+    if (info?.chatThreadMid) { message.threadId = info.chatThreadMid; if (info.threadRoot) message.threadRoot = true; }
+    return message;
+  }
+
+  async fetchSquareThread(chatId: string, threadId: string, limit: number): Promise<Message[]> {
+    const client = this.requireClient();
+    const found: Array<{ raw: LineSquareMessage; name?: string }> = [];
+    let token: { syncToken?: string; continuationToken?: string } = {};
+    for (let page = 0; page < 3 && found.length < limit; page += 1) {
+      const response = await client.base.square.fetchSquareChatEvents({
+        squareChatMid: chatId, threadMid: threadId, limit: Math.min(100, limit), ...token,
+      } as Parameters<Client["base"]["square"]["fetchSquareChatEvents"]>[0]);
+      if (this.client !== client) throw new Error("HISTORY_INVALIDATED");
+      found.push(...threadMessagesFromEvents<LineSquareMessage & ThreadEventRaw>(response.events as unknown as ThreadEvent[], chatId));
+      if (response.events.length === 0 || !response.continuationToken) break;
+      token = { syncToken: response.syncToken, continuationToken: response.continuationToken };
+    }
+    const byId = new Map<string, Message>();
+    for (const { raw, name } of found) {
+      const message = this.squareToMessage(raw, name, true);
+      if (!message.threadId) message.threadId = threadId;
+      byId.set(message.messageId, message);
+    }
+    return [...byId.values()].sort((a, b) => this.compareSquareMessages(a, b)).slice(-limit);
   }
 
   /** Fail closed: an E2EE message that cannot be decrypted stays a "cannot decrypt" placeholder, never a guess. */
@@ -663,6 +1074,45 @@ export class EvexLineProvider implements LineProvider {
     }
   }
 
+  /** See LineProvider.lookupMemberPicture. A remembered picture answers without asking LINE; a fresh answer is remembered. */
+  async lookupMemberPicture(channel: ChannelRef, memberId: string): Promise<{ pictureId?: string } | undefined> {
+    const client = this.requireClient();
+    const known = this.profiles.get(memberId);
+    if (channel.kind === "square") {
+      if (!SQUARE_MEMBER_MID.test(memberId)) return undefined;
+      const squareMid = await this.squareMidOf(client, channel.channelId);
+      if (known?.settled && known.pictureId && this.squareOfMember.get(memberId) === squareMid) return { pictureId: known.pictureId };
+      const reply = await client.base.square.getSquareMember({ squareMemberMid: memberId }) as unknown as {
+        squareMember?: { squareMid?: unknown; displayName?: unknown; profileImageObsHash?: unknown; role?: unknown };
+      } | undefined;
+      if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+      const member = reply?.squareMember;
+      if (!member || member.squareMid !== squareMid) return undefined;
+      const pictureId = avatarMediaId("obs", typeof member.profileImageObsHash === "string" ? member.profileImageObsHash : undefined);
+      this.rememberProfile(memberId, typeof member.displayName === "string" ? member.displayName : "", pictureId, true, memberRole(member.role));
+      this.rememberSquareMember(memberId, squareMid);
+      return pictureId ? { pictureId } : {};
+    }
+    if (!TALK_USER_MID.test(memberId)) return undefined;
+    if (known?.settled && known.pictureId) return { pictureId: known.pictureId };
+    const { contacts } = await client.base.talk.getContactsV2({ mids: [memberId] });
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    const contact = Object.values(contacts ?? {}).map((entry) => entry?.contact).find((entry) => entry?.mid === memberId);
+    if (!contact) return undefined;
+    const pictureId = avatarMediaId("profile", contact.pictureStatus);
+    this.rememberProfile(memberId, contact.displayNameOverridden || contact.displayName, pictureId, true);
+    return pictureId ? { pictureId } : {};
+  }
+
+  /** Which community an OpenChat member id was confirmed in by lookupMemberPicture (bounded; oldest dropped first). */
+  private readonly squareOfMember = new Map<string, string>();
+
+  private rememberSquareMember(memberId: string, squareMid: string): void {
+    this.squareOfMember.delete(memberId);
+    this.squareOfMember.set(memberId, squareMid);
+    while (this.squareOfMember.size > MAX_SQUARE_MEMBER_MEMO) this.squareOfMember.delete(this.squareOfMember.keys().next().value!);
+  }
+
   private requireClient(): Client {
     if (!this.client || this.stopped) throw new Error("NOT_AUTHENTICATED");
     return this.client;
@@ -957,6 +1407,30 @@ export class EvexLineProvider implements LineProvider {
     this.updateSquareMessage(channel.channelId, messageId, { unsent: true });
   }
 
+  async removeMember(channel: ChannelRef, memberId: string): Promise<void> {
+    const client = this.requireClient();
+    if (channel.kind === "square") {
+      // linejs' own helper: re-reads the member and sets its membership to KICK_OUT (removes it from the whole community).
+      await client.base.square.deleteOtherFromSquare(memberId);
+    } else if (channel.kind === "group") {
+      const reqSeq = await client.base.getReqseq("talk");
+      await client.base.talk.deleteOtherFromChat({ request: { reqSeq, chatMid: channel.channelId, targetUserMids: [memberId] } });
+    } else {
+      throw new Error("REMOVE_UNSUPPORTED");
+    }
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+  }
+
+  async deleteMessage(channel: ChannelRef, messageId: string): Promise<void> {
+    const client = this.requireClient();
+    // Only OpenChat lets a manager delete someone else's message for everyone.
+    if (channel.kind !== "square") throw new Error("DELETE_UNSUPPORTED");
+    await client.base.square.destroyMessage({ messageId, squareChatMid: channel.channelId });
+    if (this.client !== client) throw new Error("NOT_AUTHENTICATED");
+    this.mediaOrigins.delete(messageId);
+    this.updateSquareMessage(channel.channelId, messageId, { unsent: true });
+  }
+
   async react(channel: ChannelRef, messageId: string, kind: ReactionKind | undefined): Promise<void> {
     const client = this.requireClient();
     // OpenChat requests count on their own sequence ("sq"), as linejs' square sends do.
@@ -1036,6 +1510,7 @@ export class EvexLineProvider implements LineProvider {
       if (squares.status === "fulfilled") for (const square of squares.value) squareNames[square.mid] = square.name;
       for (const chat of squareChats.value) {
         const squareName = squareNames[chat.raw.squareMid];
+        if (typeof chat.raw.squareMid === "string") this.squareOfChat.set(chat.raw.squareChatMid, chat.raw.squareMid);
         const chatName = chat.raw.name || "未命名聊天";
         const pictureId = avatarMediaId("obs", chat.raw.chatImageObsHash);
         channels.push({
@@ -1175,6 +1650,8 @@ export class EvexLineProvider implements LineProvider {
   }
 
   private async teardown(): Promise<void> {
+    this.liveness?.stop();
+    this.liveness = undefined;
     clearTimeout(this.retry);
     this.retry = undefined;
     this.signal?.abort();
@@ -1184,6 +1661,7 @@ export class EvexLineProvider implements LineProvider {
     this.client = undefined;
     this.profiles.clear();
     this.lookupMisses.clear();
+    this.squareOfMember.clear();
     this.mediaOrigins.clear();
     this.previewDecrypts.clear();
     this.stickerPackages = undefined;

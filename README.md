@@ -1,6 +1,17 @@
 **繁體中文** ｜ [English](README.en.md) ｜ [日本語](README.ja.md)
 
-# LINE.js
+# 反詐小幫手
+
+LINE 群組與社群的反詐騙機器人，以 LINE.js 為基礎修改。
+
+> **本版本為修改版（fork）**，由 **TW_MARS** 修改自 [JS-PACKAGE/LINE.js](https://github.com/JS-PACKAGE/LINE.js)（Apache-2.0），新增 LINE 群組／社群的**反詐守衛與小助手**。原作者不為本修改版負責。
+>
+> **修改內容**
+> - 機器人 API 新增 `member:remove`（移除已顯示訊息的寄件者，社群可一併刪除訊息）與 `media:fetch`（取得圖片訊息供讀取 QR code），由 `config.yaml` 的 `api.moderation` 開啟，預設關閉。修改檔案：`src/config.ts`、`src/line/provider.ts`、`src/ws/hub.ts`、`src/ws/protocol.ts`、`src/ws/requests.ts`、`test/config.test.mjs`、`test/hub.test.mjs`、`config.example.yaml`、`AGENTS.md`、`SECURITY.md`、`package.json`、`.gitignore`。
+> - 對外連線可經代理伺服器（`LINEJS_PROXY` 環境變數或 `proxy.txt`），LINE 看到的是代理的 IP。修改檔案：`src/line/proxy.ts`、`src/main.ts`、`test/proxy.test.mjs`、`package.json`、`.gitignore`、`AGENTS.md`、`SECURITY.md`、`README*.md`。
+> - 新增 [`guard/`](guard/README.md)：以規則＋語言模型判斷詐騙訊息、冒名群主、圖片中的 LINE 邀請 QR code 並自動移除；小助手回答成員問題，含防濫用與用量上限。
+>
+> **免責聲明**：本專案使用**非官方** LINE API，與 LINE 公司（LY Corporation）無任何關係，亦未經其認可。使用可能違反 LINE 服務條款，並導致帳號被限制或封鎖；自動移除成員可能誤判。請自行評估風險，使用者自負一切責任。「LINE」為其權利人之商標。
 
 本機 TypeScript LINE 網頁客戶端，以釘選的 [@evex/linejs v3.4.2](https://github.com/evex-dev/linejs/tree/v3.4.2) 連線 LINE，經 WebSocket 同步頻道與訊息、同埠 HTTP 提供網頁。
 
@@ -11,6 +22,16 @@
 完整目標包含 QR 掃碼登入／登出、session 復用、好友／群組／聊天室／社群清單、即時訊息及編輯事件、歷史分頁、文字／圖片／貼圖發送，以及圖片／GIF／影片／語音／貼圖的顯示與檔案下載；另可選用 TypeSafe Jev 對別人的文字訊息做詐騙機率分析。不提供公開部署、多帳號、通話或套件發布；尚未交付的功能以 Gate 狀態為準。
 
 本作品使用非官方 LINE API，可能造成帳號限制或封鎖。**請先用次要帳號驗證**，不要直接以主帳號測試。
+
+**新手圖文教學**：[群組反詐守門員 新手接線教學（中文／English）](docs/gatekeeper-quickstart.md)
+
+**反詐守衛快速上手**（完整步驟見 [guard/DEPLOY.md](guard/DEPLOY.md)、設定見 [guard/README.md](guard/README.md)）：
+1. Node.js **≥ 22**（`node -v`；系統 node 太舊請另裝 Node 22）、一個 LINE **次要帳號**；要踢社群成員，該帳號須是社群管理員或共同管理員。
+2. `git clone https://github.com/mars-tw/anti-scam-helper.git && cd anti-scam-helper && npm install && npm run build && npm install --prefix guard`。
+3. 要用代理的話**登入前**先設好；`npm start` 後 `npm run cli -- login`，用手機掃終端機上的 QR 並輸入 PIN（QR 與 PIN 只顯示在終端機，不寫入檔案；終端機畫不出 QR 時改用網頁登入，見 [guard/DEPLOY.md](guard/DEPLOY.md)）。
+4. `config.yaml` 設 `api.enabled: true`、`api.chats`、`api.moderation: true`，重啟後 `npm run -s cli -- token --yes` 產生 Token。
+5. 複製 `guard/guard.config.*.example.json` 成 `guard/guard.config.json`；可設分層巡邏（地端模型初篩＋OpenAI 相容／Responses 端點覆核）、`linkAllow` 自家群連結白名單、依群分開的管理員通知、只回 @。**白名單預設全部是空的**：複製 `guard/allowlists.example.json` 成 `guard/allowlists.json`，填你們群常用的安全網站（見 [guard/README.md](guard/README.md)「白名單」）。
+6. **先 `dryRun: true` 試跑**，確認沒有誤判再開踢人；用 `ecosystem.config.example.cjs` 交給 pm2 常駐，`pm2 save && pm2 startup` 開機自動啟動。
 
 **快速導覽**：[安裝與啟動](#安裝與啟動)｜[管理腳本](#管理腳本)｜[設定](#設定)｜[機器人 API](#機器人-apiapiws)｜[終端機介面（CLI）](#終端機介面cli)｜[版本更新](#版本更新)｜[安全政策](SECURITY.md)
 
@@ -95,6 +116,7 @@ npm start
 - WS frame：最多 256KB；文字：最多 8000 字。
 - 發送：每 WS 連線最多每秒 5 次；媒體上傳：圖片每檔最多 10MB（PNG／JPEG／GIF）、影片每檔最多 50MB（MP4／MOV，`limits.uploadVideoMaxBytes` 可調，上限 200MB；影片整份暫存於記憶體）、每連線每分鐘最多 5 次。
 - 收到的媒體與檔案：每個最多 50MB（`limits.downloadMaxBytes`），超過者只顯示類型標籤（檔案的下載會失敗）。
+- 對外代理（選用，本修改版加入）：設定環境變數 `LINEJS_PROXY`，或在專案根目錄放 `proxy.txt`（已列入 `.gitignore`；可由 `proxy.example.txt` 複製後填入自己的代理），內容可以是網址（`http://帳號:密碼@主機:埠`、`socks5://…`），或代理商常給的一行 `主機:埠:帳號:密碼`。設定後連 LINE 的所有連線（含即時接收用的 HTTP/2）與伺服器其他對外 HTTPS 請求都經代理，啟動時只印出代理的主機與埠，不印帳密；格式錯誤時拒絕啟動，不會默默改成直連。兩者都沒有就直連。
 - 機器人 API：預設關閉；`api.enabled`、`api.chats`（必填、至少一個聊天室 id）、`api.sendsPerMinute`（預設 20、≤120）。細節見[機器人 API](#機器人-apiapiws)。
 - 詐騙訊息分析（選用）：在 `jev.token` 填入 [TypeSafe](https://console.typesafe.ai/keys) 的 API 金鑰並重啟後，網頁對**別人傳來的文字訊息**按右鍵（觸控長按）會出現「詐騙機率分析」，以 TypeSafe 的 Jev 決策模型估計詐騙機率（> 80% 高度疑似、≤ 20% 不太像，中間為無法確定）與最接近的手法。只有點選的那一則文字會送到 `api.typesafe.ai`（伺服器取自己快取的內容，不採用網頁傳來的文字；不送寄件者或聊天室），每次依 TypeSafe 計費、每個網頁連線每分鐘最多 10 次。機器人也可透過[機器人 API](#機器人-apiapiws) 的 `scam:check` 分析 `api.chats` 內的訊息（所有機器人合計每分鐘最多 10 次）。金鑰只留在伺服器，不送網頁、不入日誌；`jev.model` 預設固定 `jev-1.13.0`。結果是模型估計，僅供參考。`token` 留空或省略即停用。
 
@@ -393,3 +415,5 @@ npm run update -- --verify      # 更新前額外要求最新 tag 通過 git ver
 工程與安全規範見 [AGENTS.md](AGENTS.md)，定案企劃全文見 [PLAN.md](PLAN.md)。依功能分批提交，不混入個人設定或憑證；不得改寫既有 `LICENSE`、`.nojekyll`。
 
 本作品 **LINE.js** 採 **Apache-2.0**，以根目錄 [LICENSE](LICENSE) 為準。消費套件 **@evex/linejs** 與 **@evex/linejs-types** 採 **MIT**，其授權獨立於本作品，詳見 [上游授權](https://github.com/evex-dev/linejs/blob/v3.4.2/LICENSE)。本倉庫僅供 clone，不發布 npm／JSR 套件。
+
+本修改版的修改部分與 `guard/` 由 TW_MARS於 2026 年撰寫，同樣採 **Apache-2.0**。`guard/` 使用的套件：ws、pngjs、omggif（MIT）、jsqr（Apache-2.0）、jpeg-js（BSD-3-Clause），授權各自獨立。

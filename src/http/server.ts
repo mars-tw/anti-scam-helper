@@ -6,6 +6,11 @@ import type { Config } from "../config.js";
 import { SlidingWindowLimiter } from "../limit.js";
 import { isMediaId, sniffUpload, type MediaService } from "../media/service.js";
 import type { ApiTokenStore } from "./apiToken.js";
+import type { MemberPictureLookup, MemberPictureResult } from "./memberPicture.js";
+
+/** Bot avatar lookups per minute (whole server); the guard asks at most once per unknown @-mention. */
+const MEMBER_PICTURES_PER_MINUTE = 20;
+const MEMBER_PICTURE_BODY_MAX = 1024;
 
 export interface WebServer {
   server: Server;
@@ -15,7 +20,7 @@ export interface WebServer {
   authorizeApiUpgrade(request: IncomingMessage): boolean;
 }
 
-export function createWebServer(config: Config, webRoot: string, media: MediaService, apiTokens: ApiTokenStore): WebServer {
+export function createWebServer(config: Config, webRoot: string, media: MediaService, apiTokens: ApiTokenStore, memberPicture?: MemberPictureLookup): WebServer {
   const browserToken = randomBytes(32).toString("hex");
   // The Host header is deliberately not pinned, on loopback binds too (owner's decision): the service is reached
   // under whatever name or IP the user uses (reverse proxy, LAN name, tunnel). Origin must still equal the Host
@@ -62,8 +67,21 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
     return bearer !== undefined && apiTokens.verify(bearer);
   }
 
+  /** Socket address only (never X-Forwarded-For). Bot HTTP is loopback-only, even if the server is later bound more widely. */
+  function isLoopback(request: IncomingMessage): boolean {
+    const addr = request.socket.remoteAddress;
+    return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+  }
+
+  /** Same rules as the bot WebSocket: API on, no Origin, valid bearer. Plus the caller must be on loopback. */
+  function authorizeBotHttp(request: IncomingMessage): boolean {
+    return authorizeApiUpgrade(request) && isLoopback(request);
+  }
+
   // Uploads are rare and single-user: one budget for the whole (single-browser) server.
   const uploadLimiter = new SlidingWindowLimiter(config.limits.uploadsPerMinute, 60_000);
+  // Separate budget so a browser session cannot spend the bot's upload slots (or the other way around).
+  const botUploadLimiter = new SlidingWindowLimiter(config.limits.uploadsPerMinute, 60_000);
 
   async function handleUpload(request: IncomingMessage, response: ServerResponse): Promise<void> {
     // Same-origin and cookie-bound: another website must not be able to queue media for sending.
@@ -121,6 +139,124 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
     json(response, 200, { mediaId: media.putUpload({ mime: detected, bytes }) });
   }
 
+  /**
+   * Bot-only image upload (維護者 11/27 12:11「讓他可以傳圖」).
+   * Does not use the browser cookie or /media/upload; same bearer token as /api/ws, no Origin, loopback only.
+   * Images (PNG/JPEG/GIF) and, since 12/2, videos (MP4/MOV), always sniffed from the bytes
+   * (維護者 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」). The declared type only picks the size budget,
+   * same as the page upload: video/* gets uploadVideoMaxBytes, anything else uploadMaxBytes; a picture over the image budget is refused.
+   */
+  async function handleBotUpload(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!authorizeBotHttp(request)) {
+      json(response, 403, { code: "FORBIDDEN" });
+      return;
+    }
+    const isVideo = String(request.headers["content-type"] ?? "").startsWith("video/");
+    const maxBytes = isVideo ? config.limits.uploadVideoMaxBytes : config.limits.uploadMaxBytes;
+    const declared = Number(request.headers["content-length"]);
+    const tooLarge = (): void => {
+      response.writeHead(413, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+      response.end(JSON.stringify({ code: "TOO_LARGE" }), () => request.destroy());
+    };
+    if (!Number.isSafeInteger(declared) || declared <= 0) {
+      json(response, 400, { code: "INVALID_REQUEST" });
+      return;
+    }
+    if (declared > maxBytes) {
+      tooLarge();
+      return;
+    }
+    if (!botUploadLimiter.allow()) {
+      json(response, 429, { code: "RATE_LIMITED" });
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of request as AsyncIterable<Buffer>) {
+      total += chunk.length;
+      if (total > maxBytes) {
+        tooLarge();
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks);
+    const detected = sniffUpload(bytes);
+    if (!detected) {
+      json(response, 400, { code: "INVALID_MEDIA" });
+      return;
+    }
+    // A big picture must not pass just because it was declared as a video.
+    if (detected.startsWith("image/") && bytes.length > config.limits.uploadMaxBytes) {
+      tooLarge();
+      return;
+    }
+    json(response, 200, { mediaId: media.putUpload({ mime: detected, bytes }, Date.now(), { bot: true }) });
+  }
+
+  // Avatar lookups reach LINE, so they get their own small budget (bot only, not shared with uploads).
+  const memberPictureLimiter = new SlidingWindowLimiter(MEMBER_PICTURES_PER_MINUTE, 60_000);
+  // `MEMBER_NOT_FOUND` (not plain NOT_FOUND) so a caller can tell "no such member" from "no such endpoint" on an older server.
+  const MEMBER_PICTURE_STATUS: Record<Exclude<MemberPictureResult["status"], "ok">, [number, string]> = {
+    "not-found": [404, "MEMBER_NOT_FOUND"], "unknown-chat": [403, "UNKNOWN_CHAT"], "invalid": [400, "INVALID_REQUEST"], "not-ready": [503, "NOT_READY"], "failed": [502, "LOOKUP_FAILED"],
+  };
+
+  /**
+   * Bot-only `POST /api/member/picture` with a small JSON body `{ chatId, memberId }` (ids never go in the URL):
+   * the member's avatar id right now (維護者 12/2 20:08「要，改成 @ 誰都能馬上抓到頭貼」). Same gate as the bot upload
+   * (API on, bearer, no Origin, loopback). Answers `{ pictureId }` (absent when the member has none) or `{ code }`.
+   */
+  async function handleMemberPicture(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!authorizeBotHttp(request)) {
+      json(response, 403, { code: "FORBIDDEN" });
+      return;
+    }
+    if (!memberPicture) {
+      json(response, 503, { code: "NOT_READY" });
+      return;
+    }
+    if (!String(request.headers["content-type"] ?? "").startsWith("application/json")) {
+      json(response, 415, { code: "UNSUPPORTED_MEDIA_TYPE" });
+      return;
+    }
+    const declared = Number(request.headers["content-length"]);
+    if (!Number.isSafeInteger(declared) || declared <= 0 || declared > MEMBER_PICTURE_BODY_MAX) {
+      response.writeHead(declared > MEMBER_PICTURE_BODY_MAX ? 413 : 400, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+      response.end(JSON.stringify({ code: declared > MEMBER_PICTURE_BODY_MAX ? "TOO_LARGE" : "INVALID_REQUEST" }), () => request.destroy());
+      return;
+    }
+    if (!memberPictureLimiter.allow()) {
+      json(response, 429, { code: "RATE_LIMITED" });
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of request as AsyncIterable<Buffer>) {
+      total += chunk.length;
+      if (total > MEMBER_PICTURE_BODY_MAX) {
+        response.writeHead(413, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+        response.end(JSON.stringify({ code: "TOO_LARGE" }), () => request.destroy());
+        return;
+      }
+      chunks.push(chunk);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      json(response, 400, { code: "INVALID_REQUEST" });
+      return;
+    }
+    const { chatId, memberId } = (body ?? {}) as { chatId?: unknown; memberId?: unknown };
+    if (typeof chatId !== "string" || typeof memberId !== "string") {
+      json(response, 400, { code: "INVALID_REQUEST" });
+      return;
+    }
+    const result = await memberPicture(chatId, memberId);
+    if (result.status === "ok") json(response, 200, result.pictureId ? { pictureId: result.pictureId } : {});
+    else json(response, MEMBER_PICTURE_STATUS[result.status][0], { code: MEMBER_PICTURE_STATUS[result.status][1] });
+  }
+
   let webRootPath: Promise<string> | undefined;
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -136,6 +272,14 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
     const url = new URL(request.url ?? "/", `http://${host}`);
     if (request.method === "POST" && url.pathname === "/media/upload") {
       await handleUpload(request, response);
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/media/upload") {
+      await handleBotUpload(request, response);
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/member/picture") {
+      await handleMemberPicture(request, response);
       return;
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
