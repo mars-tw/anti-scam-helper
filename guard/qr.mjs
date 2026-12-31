@@ -64,17 +64,106 @@ function resize(image, scale) {
   return { width, height, data };
 }
 
+/** 換一組亮度權重，讓彩色背景下的 QR 有另一種二值化結果。 */
+function qrGray(image) {
+  const data = new Uint8ClampedArray(image.data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = Math.round(image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114);
+    data[i] = data[i + 1] = data[i + 2] = gray;
+    data[i + 3] = 255;
+  }
+  return { width: image.width, height: image.height, data };
+}
+
+function qrCrop(image, x, y, width, height) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let row = 0; row < height; row += 1) {
+    const start = ((y + row) * image.width + x) * 4;
+    data.set(image.data.subarray(start, start + width * 4), row * width * 4);
+  }
+  return { width, height, data };
+}
+
+/** 雙線性放大；縮圖用的 resize() 不適用於此。 */
+function qrUpscale(image, scale) {
+  const width = Math.round(image.width * scale);
+  const height = Math.round(image.height * scale);
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    const sy = Math.max(0, Math.min(image.height - 1, (y + 0.5) * image.height / height - 0.5));
+    const y0 = Math.floor(sy), y1 = Math.min(image.height - 1, y0 + 1), fy = sy - y0;
+    for (let x = 0; x < width; x += 1) {
+      const sx = Math.max(0, Math.min(image.width - 1, (x + 0.5) * image.width / width - 0.5));
+      const x0 = Math.floor(sx), x1 = Math.min(image.width - 1, x0 + 1), fx = sx - x0;
+      const at = (y * width + x) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        const top = image.data[(y0 * image.width + x0) * 4 + c] * (1 - fx) + image.data[(y0 * image.width + x1) * 4 + c] * fx;
+        const bottom = image.data[(y1 * image.width + x0) * 4 + c] * (1 - fx) + image.data[(y1 * image.width + x1) * 4 + c] * fx;
+        data[at + c] = top * (1 - fy) + bottom * fy;
+      }
+      data[at + 3] = 255;
+    }
+  }
+  return { width, height, data };
+}
+
+/** 每次只建立下一張候選圖；找到 QR 後不再裁切或放大。 */
+function* qrRetries(image) {
+  yield qrGray(image);
+  for (const ratio of [0.7, 0.5]) {
+    const width = Math.floor(image.width * ratio), height = Math.floor(image.height * ratio);
+    yield qrCrop(image, Math.floor((image.width - width) / 2), Math.floor((image.height - height) / 2), width, height);
+  }
+  // 每塊各佔寬高的 2/3，兼顧角落與跨越中線的小 QR。
+  const width = Math.floor(image.width * 2 / 3), height = Math.floor(image.height * 2 / 3);
+  for (const y of [0, image.height - height]) {
+    for (const x of [0, image.width - width]) yield qrCrop(image, x, y, width, height);
+  }
+  const long = Math.max(image.width, image.height);
+  // 只放大小圖，最多 2 倍且長邊不超過 1024，限制無 QR 時的掃描成本。
+  if (long <= 960) {
+    const up = qrUpscale(image, Math.min(2, 1024 / long));
+    yield up;
+    const data = new Uint8ClampedArray(up.data);
+    for (let i = 0; i < data.length; i += 4) {
+      for (let c = 0; c < 3; c += 1) data[i + c] = Math.round((data[i + c] - 128) * 1.3 + 128);
+    }
+    yield { width: up.width, height: up.height, data };
+  }
+}
+
 /** 回傳圖片中 QR code 的文字內容；沒有或無法解讀時回 undefined。 */
 export function readQr(mime, bytes) {
-  let image = decodeImage(mime, bytes);
+  const deadline = performance.now() + 3000;
+  let image;
+  try { image = decodeImage(mime, bytes); } catch { return undefined; }
   if (!image) return undefined;
   // 原尺寸掃大照片很慢（數十秒），先縮到長邊 1600 以內再掃，找不到再縮一次。
   while (Math.max(image.width, image.height) > 1600) image = half(image);
+  const base = image;
+  // 包含原路徑最多 2 次、灰階 1 次、裁切 6 次、放大 2 次，總計最多 11 次。
+  let attempts = 0;
+  const maxAttempts = 11;
+  const scan = (candidate) => {
+    if (attempts >= maxAttempts || candidate.width < 50 || candidate.height < 50) return undefined;
+    attempts += 1;
+    return jsQR(candidate.data, candidate.width, candidate.height, { inversionAttempts: "attemptBoth" })?.data;
+  };
   for (let attempt = 0; attempt < 2 && image.width >= 50 && image.height >= 50; attempt += 1) {
-    const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
-    if (found?.data) return found.data;
+    const found = scan(image);
+    if (found) return found;
     if (Math.max(image.width, image.height) < 800) break;
     image = half(image);
+  }
+  if (base.width < 50 || base.height < 50) return undefined;
+  const retries = qrRetries(base);
+  // 原全圖路徑不受時間預算截斷；重試在 3 秒預算內才啟動下一次掃描。
+  // jsQR 是同步呼叫，已開始的一次仍須跑完，因此另以次數和尺寸限制成本。
+  while (attempts < maxAttempts && performance.now() < deadline) {
+    const next = retries.next();
+    if (next.done || performance.now() >= deadline) break;
+    const found = scan(next.value);
+    if (found) return found;
   }
   return undefined;
 }

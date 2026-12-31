@@ -33,6 +33,13 @@ export interface ReadPosition {
 
 export type MemberRole = "admin" | "coAdmin";
 
+/** One OpenChat manager: the owner or a co-admin, the members LINE marks with a crown and lists first in its @ picker. */
+export interface ChatManager {
+  userId: string;
+  name: string;
+  role: MemberRole;
+}
+
 /** A tagged person inside a text message: `text.slice(start, end)` is "@name". */
 export interface Mention {
   userId: string;

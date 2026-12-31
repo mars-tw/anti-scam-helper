@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { analyzeName, avatarUrl, fakeAdminVerdict, parseAvatarAnswer, pruneAvatarCache } from "../guard/fakeadmin.mjs";
+import { analyzeName, avatarUrl, fakeAdminVerdict, hasImpersonationStaffNick, parseAvatarAnswer, pruneAvatarCache } from "../guard/fakeadmin.mjs";
 import { complete } from "../guard/llm.mjs";
 import { makeRuleScorer } from "../guard/rules.mjs";
 
@@ -137,4 +137,9 @@ test("頭像誤判成皇冠＋叫人私聊、暱稱沒冒名：不通知；暱�
   assert.ok(imp.labels.some((l) => l.includes("頭像")));
   const impBadge = fakeAdminVerdict(analyzeName("👑測試群主").signals, true, true);
   assert.deepEqual([impBadge.byName, impBadge.strong], [true, true]);
+});
+
+test("12:07 冒名暱稱只認管理員／小編：拆字、全形、簡體也算；小幫手／客服／官方／群主／版主／站長／admin／support／staff 不算", () => {
+  for (const name of ["管理員", "群管理員", "管 理 員", "管_理_員", "管理员", "小編", "小编", "本群小編"]) assert.equal(hasImpersonationStaffNick(name), true, name);
+  for (const name of ["小幫手", "小幫手- 娜娜", "小帮手", "客服", "客服專員", "官方", "官方LINE", "群主", "版主", "站長", "站长", "Admin Team", "admin", "a.d.m.i.n", "support", "staff", "Official", "星語", "一般成員"]) assert.equal(hasImpersonationStaffNick(name), false, name);
 });

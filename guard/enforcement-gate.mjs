@@ -7,13 +7,25 @@ import { kickModeFor } from "./policy.mjs";
 export const ENFORCEMENT_FRAMES = new Set(["member:remove", "message:delete", "message:unsend"]);
 export const DEFAULT_NO_KICK_FLAG = "/home/antiscam/GUARD_NO_KICK";
 export const DEFAULT_NO_KICK_CHATS = "/home/antiscam/GUARD_NO_KICK_CHATS";
-/** 士軒 2026-11-06 08:32「先關Hao踢人」。這三群不自動踢；groupPolicies[id].autoKick=true 才重新允許。 */
+/** 士軒 2026-11-06 08:32「先關Hao踢人」。Hao 三群不自動踢；groupPolicies[id].autoKick=true 才重新允許。
+ *  Grok Bot 2026-11-29 10:43：真實群 ID 不放 git。哪幾群不自動踢改由主機 config 指定：groupPolicies[id].autoKick=false（可加 _label、kickNote）。
+ *  程式內建名單為空（安全預設：主機另有 GUARD_NO_KICK_CHATS 旗標檔擋 Hao 三群）。 */
 export const HAO_KICK_NOTE = "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。";
-export const HAO_NO_AUTO_KICK = [
-  { chatId: "m6e67dc9769ef0f015e9bf37110ea4b9e", label: "Claude Code", kickNote: HAO_KICK_NOTE },
-  { chatId: "m4326d9310ae6a55d7aa25f7bf5f8d596", label: "Codex", kickNote: HAO_KICK_NOTE },
-  { chatId: "m428a4fc16b94b601aadd924056883c86", label: "xAI Grok", kickNote: HAO_KICK_NOTE },
-];
+export const NO_AUTO_KICK_NOTE = "此群不自動踢（config groupPolicies.autoKick=false）。";
+export const HAO_NO_AUTO_KICK = Object.freeze([]);
+
+/** 依 config 列出不自動踢的群：內建名單（空）＋ groupPolicies[id].autoKick === false；autoKick === true 的排除。 */
+export function noAutoKickEntries(groupPolicies = {}) {
+  const out = new Map(HAO_NO_AUTO_KICK.map((entry) => [entry.chatId, { ...entry }]));
+  for (const [chatId, policy] of Object.entries(groupPolicies ?? {})) {
+    if (policy?.autoKick !== false) continue;
+    const note = typeof policy.kickNote === "string" && policy.kickNote.trim() ? policy.kickNote.trim() : NO_AUTO_KICK_NOTE;
+    const label = typeof policy._label === "string" && policy._label.trim() ? policy._label.trim() : `${chatId.slice(0, 8)}…`;
+    out.set(chatId, { chatId, label, kickNote: note });
+  }
+  for (const [chatId, policy] of Object.entries(groupPolicies ?? {})) if (policy?.autoKick === true) out.delete(chatId);
+  return [...out.values()];
+}
 
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFFC\uFFFD\u3164\u115F\u1160]/g;
 
@@ -46,15 +58,61 @@ function editDistanceAtMost1(a, b) {
   return diff + (a.length - i) + (b.length - j) <= 1;
 }
 
-/** 相同或相似：正規化後相同；或兩邊都 ≥3 字且編輯距離 ≤1；或一方 ≥2 字且被另一方包含。 */
+const SHORT_ASCII = /^[a-z0-9]{1,4}$/;
+
+/** 取出名稱中的 ASCII 單字：NFKC、去隱形字元、小寫後，取連續的 [a-z0-9]；空白、標點、emoji、中日韓字元都當分隔。 */
+export function asciiWords(name) {
+  if (typeof name !== "string") return [];
+  return name.normalize("NFKC").replace(INVISIBLE, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+/**
+ * 相同或相似：正規化後相同；或兩邊都 ≥3 字且編輯距離 ≤1；或一方 ≥2 字且被另一方包含。
+ * 例外（依士軒 11/14「漏刪的原因要學習」：11/13、11/15 兩次引流訊息因暱稱亂碼含 ai 被當受保護名而未刪）：
+ * 較短的一方若是「短 ASCII」（只含 [a-z0-9] 且 ≤4 字），不再做任意子字串比對，
+ * 改成必須等於另一方的某個完整 ASCII 單字（空白、標點、符號、中文等皆視為單字邊界）。
+ * 例：受保護名 AI → 「ai 助理」「AI助理」「小AI」仍受保護；「Kx9aiQ7」「dk2aio」「Jaimie」不再受保護。
+ * 已知限制：「MyAI」不算（可接受）。相等與編輯距離規則不變；中文、混合、ASCII >4 字的名稱維持原本子字串規則。
+ */
 export function similarName(a, b) {
   const x = normalizeGuardName(a);
   const y = normalizeGuardName(b);
   if (!x || !y) return false;
   if (x === y) return true;
   if (x.length >= 3 && y.length >= 3 && editDistanceAtMost1(x, y)) return true;
-  const [shorter, longer] = x.length <= y.length ? [x, y] : [y, x];
-  return shorter.length >= 2 && longer.includes(shorter);
+  const xShorter = x.length <= y.length;
+  const shorter = xShorter ? x : y;
+  const longer = xShorter ? y : x;
+  const longerRaw = xShorter ? b : a;
+  if (shorter.length < 2) return false;
+  // 短 ASCII：必須是較長名稱的完整單字（邊界在去符號之前判斷）
+  if (SHORT_ASCII.test(shorter)) return asciiWords(longerRaw).includes(shorter);
+  return longer.includes(shorter);
+}
+
+const surfaceName = (name) => (typeof name === "string" ? name.normalize("NFKC").trim().toLowerCase() : "");
+
+/**
+ * 發訊者名稱對受保護名稱的分類（士軒 11/19 07:32「受保護的管理員 不會惡意將名稱塞入符號或是空白鍵偽造」）。
+ * exact：表面正規化（NFKC＋trim＋小寫）後相等，只是換 ID，維持暫緩。
+ * forged：非 exact，但 normalizeGuardName 後相等且非空（被塞入符號、空白、不可見字元）。
+ * similar：非上兩者，但 similarName 為真（編輯距離／子字串，維持舊暫緩）。
+ * none：都不是。優先順序 exact > forged > similar。
+ */
+export function classifyProtectedName(senderName, protectedNames = []) {
+  if (typeof senderName !== "string" || !senderName) return { kind: "none", matched: undefined };
+ const names = Array.isArray(protectedNames) ? protectedNames.filter((n) => typeof n === "string" && n) : [];
+  const surface = surfaceName(senderName);
+  const exact = names.find((n) => surfaceName(n) === surface);
+  if (exact !== undefined) return { kind: "exact", matched: exact };
+  const norm = normalizeGuardName(senderName);
+  if (norm) {
+    const forged = names.find((n) => normalizeGuardName(n) === norm);
+    if (forged !== undefined) return { kind: "forged", matched: forged };
+  }
+  const similar = names.find((n) => similarName(senderName, n));
+  if (similar !== undefined) return { kind: "similar", matched: similar };
+  return { kind: "none", matched: undefined };
 }
 
 /** 從設定收集受保護 ID 與受保護名稱。不寫回設定。 */
@@ -92,17 +150,13 @@ export function readNoKickFlags({ flagFile = DEFAULT_NO_KICK_FLAG, chatsFile = D
 }
 
 export function noAutoKickSet(groupPolicies = {}) {
-  const ids = new Set(HAO_NO_AUTO_KICK.map((entry) => entry.chatId));
-  for (const [chatId, policy] of Object.entries(groupPolicies ?? {})) {
-    if (policy?.autoKick === true) ids.delete(chatId);
-  }
-  return ids;
+  return new Set(noAutoKickEntries(groupPolicies).map((entry) => entry.chatId));
 }
 
 export function kickNoteFor(chatId, groupPolicies = {}) {
   const fromConfig = groupPolicies?.[chatId]?.kickNote;
   if (typeof fromConfig === "string" && fromConfig.trim()) return fromConfig.trim();
-  return HAO_NO_AUTO_KICK.find((entry) => entry.chatId === chatId)?.kickNote;
+  return noAutoKickEntries(groupPolicies).find((entry) => entry.chatId === chatId)?.kickNote;
 }
 
 /**
@@ -115,6 +169,7 @@ export function kickNoteFor(chatId, groupPolicies = {}) {
  * @param {Set<string>} [options.noAutoKickChats]
  * @param {(chatId: string) => string} [options.kickNoteOf]
  * @param {() => { global: boolean, chats: Set<string> }} [options.noKickState]
+ * @param {(frame: object, who: { senderId?: string, senderName?: string }) => boolean} [options.kickExceptionOf] 逐筆窄例外：回 true 時 member:remove 只略過 GUARD_NO_KICK 全域檔與 kickMode-notify，其餘關卡照舊（預設不傳＝和原本一致）
  */
 export function makeEnforcementGate({
   killSwitch = () => false,
@@ -125,6 +180,7 @@ export function makeEnforcementGate({
   noAutoKickChats = new Set(),
   kickNoteOf = () => undefined,
   noKickState = () => ({ global: false, chats: new Set() }),
+  kickExceptionOf = () => false,
   maxIds = 20_000,
 } = {}) {
   const senders = new Map();
@@ -141,17 +197,38 @@ export function makeEnforcementGate({
     const noted = senders.get(frame.messageId) ?? {};
     const who = { ...noted, ...Object.fromEntries(Object.entries(hint ?? {}).filter(([, value]) => value !== undefined)) };
     const mine = typeof self === "function" ? self() : self;
+    let excepted = false;
+    if (frame.type === "member:remove") { try { excepted = kickExceptionOf(frame, who) === true; } catch { excepted = false; } }
     if (frame.type === "member:remove") {
       let flags = { global: false, chats: new Set() };
       try { flags = noKickState() ?? flags; } catch { flags = { global: false, chats: new Set() }; }
-      if (flags.global || flags.chats?.has?.(frame.chatId)) return { allow: false, reason: "no-kick-switch", senderId: who.senderId };
-      if (noAutoKickChats.has(frame.chatId)) return { allow: false, reason: "recorded-kick-note", kickNote: kickNoteOf(frame.chatId), senderId: who.senderId };
+      // 士軒 11/26 21:00–21:03：high-risk9 經展開確認的明確詐騙（呼叫端已逐筆授權 excepted，且帶 highRisk9Confirmed）不受 GUARD_NO_KICK_CHATS 與 Hao kickNote 限制。
+      const confirmedOverride = excepted && (hint?.highRisk9Confirmed === true || frame?.highRisk9Confirmed === true);
+      if ((flags.global && !excepted) || (flags.chats?.has?.(frame.chatId) && !confirmedOverride)) return { allow: false, reason: "no-kick-switch", senderId: who.senderId };
+      if (noAutoKickChats.has(frame.chatId) && !confirmedOverride) return { allow: false, reason: "recorded-kick-note", kickNote: kickNoteOf(frame.chatId), senderId: who.senderId };
     }
     if (killSwitch()) return { allow: false, reason: "kill-switch", senderId: who.senderId };
-    if (frame.type === "member:remove" && kickModeOf(frame.chatId) !== "kick") return { allow: false, reason: "kickMode-notify", senderId: who.senderId };
+    if (frame.type === "member:remove" && !excepted && kickModeOf(frame.chatId) !== "kick") return { allow: false, reason: "kickMode-notify", senderId: who.senderId };
     if (who.senderId && (protectedIds.has(who.senderId) || who.senderId === mine)) return { allow: false, reason: "protected-id", senderId: who.senderId };
     const matched = who.senderName ? matchProtectedName(who.senderName) : undefined;
-    if (matched) return { allow: false, reason: "protected-name-hold", hold: true, matched, senderId: who.senderId };
+    if (matched) {
+      // 士軒 11/19 07:35（取代 07:32）：完全同名（exact）或塞入字元的偽造名（forged），且呼叫端明示 forgedNameDelete，只放行刪文；踢人與 similar 一律照舊暫緩。
+      if ((hint?.forgedNameDelete === true || frame?.forgedNameDelete === true) && (frame.type === "message:delete" || frame.type === "message:unsend") && ["forged", "exact"].includes(classifyProtectedName(who.senderName, protectedNames).kind)) {
+        return { allow: true, forgedNameDelete: true, matched };
+      }
+      // 士軒 11/22 18:03：冒名後續踢人只由該路徑帶 hint；僅放行 member:remove，且名稱須為 forged／exact；similar 仍暫緩。
+      if ((hint?.forgedFollowupKick === true || frame?.forgedFollowupKick === true) && frame.type === "member:remove" && ["forged", "exact"].includes(classifyProtectedName(who.senderName, protectedNames).kind)) {
+        return { allow: true, forgedFollowupKick: true, matched };
+      }
+      // 士軒 11/26 13:44「冒充管理員是9.9分詐騙」：超高分路徑（high-risk9）只在呼叫端已用 ID 排除真管理員／受保護成員本人後帶 hint；
+      // 名字像受保護名（exact／forged／similar）但 ID 不在 protectedIds（上面已擋）→ 放行踢人與刪文。其他路徑照舊暫緩。
+      if ((hint?.highRisk9Kick === true || frame?.highRisk9Kick === true) && frame.type === "member:remove") return { allow: true, highRisk9Kick: true, matched };
+      if ((hint?.highRisk9 === true || frame?.highRisk9 === true) && (frame.type === "message:delete" || frame.type === "message:unsend")) return { allow: true, highRisk9: true, matched };
+      // 士軒 12/24「冒用的規則需要有假換群才踢，因為有誤判過」：呼叫端已用 ID 排除本人與管理員，而且這個人同一波有確認過的假換群（split-move.mjs）
+      // 才帶 hint；只放行刪文，踢人照舊暫緩。沒有假換群的不帶 hint，照舊暫緩。
+      if ((hint?.lookalikeMove === true || frame?.lookalikeMove === true) && frame.type === "message:delete") return { allow: true, lookalikeMove: true, matched };
+      return { allow: false, reason: "protected-name-hold", hold: true, matched, senderId: who.senderId };
+    }
     if (frame.type === "member:remove" && !who.senderId && !who.senderName) return { allow: false, reason: "unknown-sender-hold", hold: true };
     return { allow: true };
   }
@@ -159,7 +236,7 @@ export function makeEnforcementGate({
 }
 
 /** 守衛與手動腳本共用的同一套設定解讀。 */
-export function gateForConfig(config = {}, { env = process.env, self } = {}) {
+export function gateForConfig(config = {}, { env = process.env, self, kickExceptionOf } = {}) {
   const protectedInfo = protectedFromConfig(config);
   const noAutoKickChats = noAutoKickSet(config.groupPolicies);
   const globalMode = config.kickMode === "notify" ? "notify" : "kick";
@@ -181,6 +258,7 @@ export function gateForConfig(config = {}, { env = process.env, self } = {}) {
     noAutoKickChats,
     kickNoteOf: (chatId) => kickNoteFor(chatId, config.groupPolicies),
     noKickState: flagsNow,
+    kickExceptionOf,
   });
-  return { protectedInfo, killSwitchOn, chatKickMode, globalMode, gate, noAutoKickChats };
+  return { protectedInfo, killSwitchOn, chatKickMode, globalMode, gate, noAutoKickChats, noKickState: flagsNow };
 }

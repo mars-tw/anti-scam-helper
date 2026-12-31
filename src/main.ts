@@ -8,10 +8,12 @@ import { LoginController } from "./line/login.js";
 import { ApiTokenStore } from "./http/apiToken.js";
 import { JevClient } from "./jev/client.js";
 import { createWebServer } from "./http/server.js";
+import { createMemberPictureLookup } from "./http/memberPicture.js";
 import { MediaService } from "./media/service.js";
 import { ChatStore } from "./model/store.js";
 import { UpdateChecker } from "./update/checker.js";
 import { createHub } from "./ws/hub.js";
+import { installFailureLogging } from "./errorLog.js";
 
 const RESTORE_FIRST_DELAY_MS = 30_000;
 const RESTORE_MAX_DELAY_MS = 10 * 60_000;
@@ -64,7 +66,7 @@ async function main(): Promise<void> {
   const media = new MediaService(config.cache.mediaMaxBytes, provider);
   const apiTokens = new ApiTokenStore(resolve("api-token.json"));
   await apiTokens.load();
-  const web = createWebServer(config, resolve("dist/web"), media, apiTokens);
+  const web = createWebServer(config, resolve("dist/web"), media, apiTokens, createMemberPictureLookup({ config, login, store, provider }));
   const hub = createHub({
     server: web.server,
     authorizeUpgrade: web.authorizeUpgrade,
@@ -147,17 +149,10 @@ async function main(): Promise<void> {
   process.once("SIGINT", () => { void stop(); });
   process.once("SIGTERM", () => { void stop(); });
   // linejs runs push and polling loops nobody awaits; one stray rejection must not take the service
-  // (and the signed-in session) down. Only a code and the message go to the log: upstream error
-  // objects can carry authentication material.
-  const describe = (error: unknown): string => (error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : "unknown");
-  process.on("unhandledRejection", (reason) => { console.error("UNHANDLED_REJECTION", describe(reason)); });
-  // A thrown exception may have left state behind it inconsistent: shut down cleanly (session flushed,
-  // pid file released) instead of dying mid-write, and let the user restart.
-  process.once("uncaughtException", (error) => {
-    console.error("UNCAUGHT_EXCEPTION", describe(error));
-    process.exitCode = 1;
-    void stop();
-  });
+  // (and the signed-in session) down. The log carries error names, trimmed stacks and a few redacted
+  // fields only (see errorLog.ts): upstream error objects can carry authentication material.
+  // An uncaught exception may have left state inconsistent: shut down cleanly (session flushed, pid file released).
+  installFailureLogging({ stop });
 }
 
 main().catch(() => {

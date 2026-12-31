@@ -11,8 +11,8 @@ export const NOTE_DEFAULTS = {
   limit: 20,
   /** 只處理多久以內建立／更新的記事本（較舊的只記錄不通知）。 */
   maxAgeHours: 48,
-  /** 刪除記事本：服務端目前沒有刪除記事本的 API，預設關閉；開了也只在管理員群、地端與 Meta 都判 SCAM 時才會嘗試。 */
-  deleteOnConfirmed: false,
+  /** 11/18 起符合刪文條件就刪（維護者「記事本也要刪文」，Grok Bot 核准）；設定 notes.deleteOnConfirmed=false 可關。 */
+  deleteOnConfirmed: true,
   seenFile: "notes-seen.json",
   maxSeen: 2000,
 };
@@ -92,11 +92,102 @@ export function decideNoteAction({ score, verdict, review, strongScore = 6, noti
   return "none";
 }
 
+/**
+ * 11/18 維護者「記事本也要刪文」（Grok Bot 核准）：記事本貼文是否符合「刪文」條件。
+ * 跟聊天訊息 policy.decideAction 會刪文（或踢人，記事本改成只刪）的條件一致：
+ * 地端與 Meta 都判 SCAM，且（規則分數 ≥ strongScore、或有連結、或短網址展開成群組邀請）。永遠只回 true／false。
+ */
+export function noteDeleteEligible({ score, verdict, review, strongScore = 6, link = false, inviteExpanded = false, inviteParity = false } = {}) {
+  if (review === "SCAM" && verdict === "SCAM" && (score >= strongScore || link === true || inviteExpanded === true)) return true;
+  return noteInviteParityEligible({ score, verdict, review, strongScore, inviteParity });
+}
+
+/**
+ * 12/4 記事本刪文比照聊天（23:19 Robin 群記事本：urlvanish 短網址轉別群邀請，第一層 UNSURE、覆核 SCAM，只通知沒刪；
+ * 一分鐘後同一人在聊天室貼同一條，同樣 UNSURE＋覆核 SCAM 卻被 handleShortGroupInvite／text-short-invite 刪掉）。
+ * 聊天的「別群邀請」刪文路徑（短網址展開成別群邀請、或直貼別群邀請）不看第一層是 SCAM，只看覆核 SCAM；記事本原本要求第一層也 SCAM，所以兩邊分岔。
+ * 這裡只補「第一層 UNSURE」那一格，而且比聊天更嚴：覆核要 SCAM、規則分數要 ≥ strongScore（記事本沒有 highRisk9 讀邀請頁的一般群放行，用分數補）、
+ * inviteParity 由呼叫端用聊天同一套判斷（textShortInviteDecision／foreignInviteDecision：別群邀請、不是本群、不在白名單前綴、非詢問提醒型、非受保護發文者）算好。
+ * 第一層 OK／SKIP／不可用、覆核不是 SCAM、沒有邀請依據一律不符合；只回 true／false，不做任何動作，也不碰踢人。
+ */
+export function noteInviteParityEligible({ score, verdict, review, strongScore = 6, inviteParity = false } = {}) {
+  return Boolean(inviteParity === true && review === "SCAM" && verdict === "UNSURE" && Number.isFinite(score) && score >= strongScore);
+}
+
+/** 擋住記事本刪除的第一個原因（依固定順序檢查），沒有擋就回 null。只回原因字串，不做任何動作。 */
+export function noteDeleteBlock(flags = {}) {
+  const f = flags ?? {};
+  if (f.enabled === false) return "disabled";
+  if (f.supported === false) return "unsupported";
+  if (f.protectedAuthor) return "protected-author";
+  if (f.learnOnly) return "learn-only";
+  if (f.excluded) return "excluded-chat";
+  if (f.warnOnly) return "warn-only";
+  if (f.noDelete) return "no-delete-chat";
+  if (f.killSwitch) return "kill-switch";
+  if (f.deleteMessageOff) return "delete-disabled";
+  if (f.dryRun) return "dry-run";
+  if (f.notNotifyChat) return "not-notify-chat";
+  if (f.old) return "too-old";
+  if (f.redPacket) return "red-packet";
+  if (f.attempted) return "already-attempted";
+  return null;
+}
+
+const validPostId = (postId) => postId !== undefined && postId !== null && String(postId) !== "";
+
+/**
+ * 同一篇記事本「已經處理過」（嘗試刪除，或在同社群已通知）的記憶體內清單，超過上限丟最舊。
+ * key = `${squareKey}:${postId}`；另有 postId 索引：守衛的社群鍵是從頻道名稱推出來的、可能不準，
+ * 所以同一個 postId 不論 squareKey 都算同一篇。
+ */
+export class NoteDeleteLedger {
+  constructor(options = {}) {
+    const size = typeof options === "number" ? options : options?.maxSize;
+    this.maxSize = Number.isFinite(size) && size > 0 ? Math.floor(size) : 2000;
+    this.entries = new Map(); // key → { chatId, outcome, postId }
+    this.byPost = new Map(); // postId → Set(key)
+  }
+  get(squareKey, postId) {
+    if (!validPostId(postId)) return undefined;
+    const id = String(postId);
+    let found = this.entries.get(`${squareKey}:${id}`);
+    if (!found) {
+      const keys = this.byPost.get(id);
+      if (keys?.size) found = this.entries.get([...keys].at(-1));
+    }
+    return found ? { chatId: found.chatId, outcome: found.outcome } : undefined;
+  }
+  has(squareKey, postId) { return this.get(squareKey, postId) !== undefined; }
+  set(squareKey, postId, { chatId, outcome } = {}) {
+    if (!validPostId(postId)) return this;
+    const id = String(postId);
+    const key = `${squareKey}:${id}`;
+    this.entries.delete(key); // 更新視為最新
+    this.entries.set(key, { chatId, outcome, postId: id });
+    let keys = this.byPost.get(id);
+    if (!keys) { keys = new Set(); this.byPost.set(id, keys); }
+    keys.delete(key);
+    keys.add(key);
+    while (this.entries.size > this.maxSize) {
+      const oldest = this.entries.keys().next().value;
+      const gone = this.entries.get(oldest);
+      this.entries.delete(oldest);
+      const set = this.byPost.get(gone.postId);
+      set?.delete(oldest);
+      if (set && set.size === 0) this.byPost.delete(gone.postId);
+    }
+    return this;
+  }
+}
+
 /** 記事本通知文字（聊天室裡發，不能引用記事本）：片段＋請管理員處理；@ 群主／管理員。 */
-export function buildNoteNotice({ snippet, reason = "", authorName, admins = [], deleting = false }, blockedWords) {
+export function buildNoteNotice({ snippet, reason = "", authorName, admins = [], deleting = false, deleted = false, needsAdmin = false }, blockedWords) {
   const who = authorName ? `「${authorName}」` : "有人";
   let text = `⚠️ 反詐小幫手（AI代理）：記事本裡${who}的貼文疑似詐騙${reason}：「${snippet}」\n`;
-  text += deleting ? "將刪除這篇記事本。" : "本帳號無法處理記事本，請群主／管理員確認後刪除。";
+  text += deleted === true ? "已刪除這篇記事本。" : deleting ? "將刪除這篇記事本。" : "本帳號無法處理記事本，請群主／管理員確認後刪除。";
+  // 12/25：冒用管理員名字、只貼了記事本的帳號，LINE 沒辦法從記事本踢人。
+  if (needsAdmin) text += "\n這個帳號冒用管理員名字，但沒在聊天室說過話，本帳號沒辦法把他移出，請管理員移出。";
   text += "\n社群不會因為「廣告太多」要大家搬到新群，請不要點記事本裡的連結、不要加入陌生群組。";
   const mentions = [];
   if (admins.length > 0) {

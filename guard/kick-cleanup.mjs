@@ -34,6 +34,22 @@ export function cleanupAllowed({ chatId, senderId, excludeChats = [], warnOnly =
   return true;
 }
 
+/** 11/13：踢人確認成功後，同人同群「同一分鐘」的訊息（含觸發前已處理完的）。純函式；回傳要刪的 messageId（舊到新）。 */
+export function sameMinuteNeighbors(messages, anchor, { windowMs = 60_000, skip = () => false } = {}) {
+  if (!anchor?.chatId || !anchor.senderId || !anchor.messageId || !Number.isFinite(anchor.createdAt)) return [];
+  const seen = new Set();
+  const hits = [];
+  for (const m of messages ?? []) {
+    if (!m?.messageId || seen.has(m.messageId) || m.messageId === anchor.messageId) continue;
+    if (m.channelId !== anchor.chatId || m.senderId !== anchor.senderId) continue;
+    if (!Number.isFinite(m.createdAt) || Math.abs(m.createdAt - anchor.createdAt) > windowMs) continue;
+    if (m.unsent || m.contentType === "NOTE" || String(m.messageId).startsWith("note:") || skip(m)) continue;
+    seen.add(m.messageId);
+    hits.push(m);
+  }
+  return hits.sort((a, b) => a.createdAt - b.createdAt).map((m) => m.messageId);
+}
+
 /** 圖片 QR 掃描結果分類（只給日誌 qrResult 用，不含內容）。 */
 export function qrResultKind(content, { tickets = [], isLineInvite = () => false } = {}) {
   if (!content) return "none";

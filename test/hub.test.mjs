@@ -128,6 +128,13 @@ class FakeProvider {
     this.calls.push(["lookupInvite", ticket]);
     return ticket === "KNOWN1" ? { squareMid: "s-other" } : undefined;
   }
+  managers = [];
+  managersError = undefined;
+  async chatManagers(chatId) {
+    this.calls.push(["managers", chatId]);
+    if (this.managersError) throw this.managersError;
+    return this.managers;
+  }
   async deleteMessage(channel, messageId) {
     this.calls.push(["delete", channel, messageId]);
     if (this.deleteError) throw this.deleteError;
@@ -1056,6 +1063,47 @@ test("mentions and replies reach LINE only for people and messages this chat has
   assert.equal((await env.client.until((frame) => frame.requestId === "dm")).code, "INVALID_REQUEST", "1:1 chats have nobody to tag");
 });
 
+// 士軒 12/14「@的前幾位都會是管理員 有皇冠標誌的」：社群的群主／共同管理員（皇冠）沒在最近訊息裡講話也能 @。
+test("OpenChat owner and co-admins (LINE's crown) can be tagged without having spoken; anyone else still cannot", async (t) => {
+  const env = await signedIn(t);
+  const SQUARE = `m${"9".repeat(32)}`;
+  env.provider.channels = [...env.provider.channels, { channelId: SQUARE, kind: "square", name: "社群" }];
+  env.request({ type: "channels:refresh" });
+  await env.client.until((frame) => frame.type === "channels" && frame.channels.some((channel) => channel.channelId === SQUARE));
+  const speaker = `p${"1".repeat(32)}`;
+  const owner = `p${"2".repeat(32)}`;
+  const coAdmin = `p${"3".repeat(32)}`;
+  const stranger = `p${"4".repeat(32)}`;
+  env.provider.history = { messages: [{ ...older("2001", 10), channelId: SQUARE, channelKind: "square", senderId: speaker }], hasMore: false };
+  env.request({ type: "history:fetch", requestId: "h1", chatId: SQUARE });
+  await env.client.until((frame) => frame.type === "history" && frame.requestId === "h1");
+  env.provider.managers = [{ userId: owner, name: "群主", role: "admin" }, { userId: coAdmin, name: "副管", role: "coAdmin" }];
+  const asked = () => env.provider.calls.filter(([kind]) => kind === "managers").length;
+
+  env.request({ type: "message:send", requestId: "s1", chatId: SQUARE, text: "@甲 好", mentions: [{ userId: speaker, start: 0, end: 2 }] });
+  await env.client.until((frame) => frame.type === "sent" && frame.requestId === "s1");
+  assert.equal(asked(), 0, "only recent speakers: LINE is not asked");
+
+  const mentions = [{ userId: owner, start: 0, end: 3 }, { userId: coAdmin, start: 4, end: 7 }, { userId: speaker, start: 8, end: 10 }];
+  env.request({ type: "message:send", requestId: "s2", chatId: SQUARE, text: "@群主 @副管 @甲 請處理", mentions, replyTo: "2001" });
+  await env.client.until((frame) => frame.type === "sent" && frame.requestId === "s2");
+  assert.deepEqual(env.provider.textOptions.at(-1), { mentions, replyTo: "2001" });
+  assert.equal(asked(), 1);
+
+  const before = env.provider.textOptions.length;
+  env.request({ type: "message:send", requestId: "x1", chatId: SQUARE, text: "@群主 @路人", mentions: [{ userId: owner, start: 0, end: 3 }, { userId: stranger, start: 4, end: 7 }] });
+  assert.equal((await env.client.until((frame) => frame.requestId === "x1")).code, "INVALID_REQUEST", "a non-manager who has not spoken still refuses the whole message");
+  env.provider.managersError = new Error("DOWN");
+  env.request({ type: "message:send", requestId: "x2", chatId: SQUARE, text: "@群主 好", mentions: [{ userId: owner, start: 0, end: 3 }] });
+  assert.equal((await env.client.until((frame) => frame.requestId === "x2")).code, "INVALID_REQUEST", "LINE cannot tell who the managers are: nobody extra is tagged");
+  env.provider.managersError = undefined;
+  const groupAsked = asked();
+  env.request({ type: "message:send", requestId: "x3", chatId: CHAT, text: "@群主 好", mentions: [{ userId: owner, start: 0, end: 3 }] });
+  assert.equal((await env.client.until((frame) => frame.requestId === "x3")).code, "INVALID_REQUEST", "groups have no crown list");
+  assert.equal(asked(), groupAsked, "a group never asks for managers");
+  assert.equal(env.provider.textOptions.length, before, "nothing refused reached LINE");
+});
+
 test("the enlarged avatar asks for the original, the list avatar for the preview", async (t) => {
   const { port, cookie } = await start(t);
   const base = `http://127.0.0.1:${port}/media/`;
@@ -1778,4 +1826,164 @@ test("a bot reads its OpenChat's own invite links and looks up tickets read-only
   assert.equal((await ask({ type: "invite:lookup", requestId: "r9", chatId: SQUARE, ticket: "KNOWN1" })).code, "RATE_LIMITED");
   env.provider.inviteError = new Error("X");
   assert.equal((await ask({ type: "invite:own", requestId: "i4", chatId: SQUARE })).code, "INVITE_OWN_FAILED");
+});
+
+test("a bot lists an OpenChat's owner and co-admins read-only, only in its own OpenChats (士軒 12/14)", async (t) => {
+  const SQUARE = `m${"8".repeat(32)}`;
+  const env = await botEnv(t, { chats: [CHAT, SQUARE] });
+  env.provider.channels = [...env.provider.channels, { channelId: SQUARE, kind: "square", name: "社群" }];
+  env.page.socket.send(JSON.stringify({ type: "channels:refresh" }));
+  await env.page.until((frame) => frame.type === "channels" && frame.channels.some((channel) => channel.channelId === SQUARE));
+  const owner = `p${"2".repeat(32)}`;
+  env.provider.managers = [{ userId: owner, name: "群主", role: "admin", squareMid: "s-private" }];
+  const bot = await env.open();
+  const ask = async (frame) => {
+    bot.socket.send(JSON.stringify(frame));
+    return bot.until((reply) => reply.requestId === frame.requestId);
+  };
+  assert.deepEqual(await ask({ type: "managers:list", requestId: "g1", chatId: SQUARE }), { type: "managers", requestId: "g1", chatId: SQUARE, managers: [{ userId: owner, name: "群主", role: "admin" }] });
+  assert.equal((await ask({ type: "managers:list", requestId: "g2", chatId: CHAT })).code, "MANAGERS_UNSUPPORTED");
+  assert.equal((await ask({ type: "managers:list", requestId: "g3", chatId: `m${"7".repeat(32)}` })).code, "UNKNOWN_CHAT");
+  env.provider.managersError = new Error("X");
+  assert.equal((await ask({ type: "managers:list", requestId: "g4", chatId: SQUARE })).code, "MANAGERS_FAILED");
+  assert.deepEqual(env.provider.calls.filter(([kind]) => kind === "managers").map(([, chatId]) => chatId), [SQUARE, SQUARE]);
+});
+
+// ── 士軒 11/27 12:11「讓他可以傳圖」：bot HTTP 上傳＋用該 mediaId 發圖 ──
+const botUpload = (env, body, headers = {}) => fetch(`http://127.0.0.1:${env.port}/api/media/upload`, {
+  method: "POST",
+  headers: { Authorization: `Bearer ${env.token}`, "Content-Type": "image/png", "Content-Length": String(body.length), ...headers },
+  body,
+});
+
+test("a bot uploads an image on loopback with its bearer token and no Origin, then sends it; a browser upload id is refused", async (t) => {
+  const env = await botEnv(t);
+  const bot = await env.open();
+  const ask = async (frame, match) => {
+    bot.socket.send(JSON.stringify(frame));
+    return bot.until((reply) => reply.requestId === frame.requestId && match(reply));
+  };
+  const ok = await botUpload(env, PNG);
+  assert.equal(ok.status, 200);
+  const { mediaId } = await ok.json();
+  assert.match(mediaId, /^upload-[a-f0-9]{32}$/);
+  assert.equal((await ask({ type: "message:send", requestId: "m1", chatId: CHAT, mediaId }, (f) => f.type === "sent")).type, "sent");
+  assert.deepEqual(env.provider.calls.find((call) => call[0] === "media").slice(1), [{ channelId: CHAT, kind: "group" }, "image/png", PNG.length]);
+
+  const pageUpload = await upload(env, PNG);
+  assert.equal(pageUpload.status, 200);
+  const browserId = (await pageUpload.json()).mediaId;
+  assert.equal((await ask({ type: "message:send", requestId: "m2", chatId: CHAT, mediaId: browserId }, (f) => f.type === "error")).code, "INVALID_REQUEST");
+  assert.equal(env.provider.calls.filter((call) => call[0] === "media").length, 1, "browser upload was not sent by the bot");
+});
+
+test("bot image upload is refused without API, without a token, with Origin, or with a page cookie instead of a bearer", async (t) => {
+  const off = await signedIn(t, { api: { enabled: false, chats: [CHAT] } });
+  assert.equal((await fetch(`http://127.0.0.1:${off.port}/api/media/upload`, {
+    method: "POST",
+    headers: { Authorization: "Bearer linejs_" + "A".repeat(43), "Content-Type": "image/png", "Content-Length": String(PNG.length) },
+    body: PNG,
+  })).status, 403);
+
+  const env = await botEnv(t);
+  const denied = [
+    { },
+    { Authorization: `Bearer ${env.token}`, Origin: `http://127.0.0.1:${env.port}` },
+    { Authorization: `Bearer ${env.token}`, Origin: "http://evil.example" },
+    { Cookie: env.cookie, Origin: `http://127.0.0.1:${env.port}` },
+    { Authorization: `Bearer linejs_${"A".repeat(43)}` },
+  ];
+  for (const headers of denied) {
+    const res = await fetch(`http://127.0.0.1:${env.port}/api/media/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", "Content-Length": String(PNG.length), ...headers },
+      body: PNG,
+    });
+    assert.equal(res.status, 403, JSON.stringify(headers));
+  }
+});
+
+test("bot image upload sniffs bytes, rejects junk, and uses the image size budget", async (t) => {
+  const env = await botEnv(t);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)]);
+  const ok = await botUpload(env, jpeg, { "Content-Type": "image/png" });
+  assert.equal(ok.status, 200);
+  assert.match((await ok.json()).mediaId, /^upload-[a-f0-9]{32}$/);
+
+  const junk = await botUpload(env, Buffer.alloc(32, 9));
+  assert.equal(junk.status, 400);
+  assert.equal((await junk.json()).code, "INVALID_MEDIA");
+
+  // 12/2：MP4 bytes are accepted on the bot path too (sniffed as video, not trusted from the header); see the video tests below.
+  const mp4 = Buffer.concat([Buffer.alloc(4), Buffer.from("ftypisom")]);
+  mp4.writeUInt32BE(mp4.length, 0);
+  const asBot = await botUpload(env, mp4, { "Content-Type": "video/mp4" });
+  assert.equal(asBot.status, 200);
+
+  const tooBig = Buffer.concat([PNG, Buffer.alloc(3000)]);
+  const large = await botUpload(env, tooBig, { "Content-Length": String(tooBig.length) });
+  assert.equal(large.status, 413);
+});
+
+// ── 士軒 12/2 18:15「agnes 有免費生影片 幫我改上去小幫手讓他可以產片」：bot 上傳 MP4 並用該 mediaId 發影片 ──
+const MP4 = (() => { const b = Buffer.concat([Buffer.alloc(4), Buffer.from("ftypisom"), Buffer.alloc(3000, 7)]); b.writeUInt32BE(16, 0); return b; })();
+test("a bot uploads an MP4 (video budget) and sends it as a video; the bytes decide the type", async (t) => {
+  const env = await botEnv(t);
+  const bot = await env.open();
+  const ask = async (frame, match) => {
+    bot.socket.send(JSON.stringify(frame));
+    return bot.until((reply) => reply.requestId === frame.requestId && match(reply));
+  };
+  assert.ok(MP4.length > 2048 && MP4.length < 8192, "bigger than the image budget, inside the video budget");
+  const ok = await botUpload(env, MP4, { "Content-Type": "video/mp4" });
+  assert.equal(ok.status, 200);
+  const { mediaId } = await ok.json();
+  assert.equal((await ask({ type: "message:send", requestId: "v1", chatId: CHAT, mediaId }, (f) => f.type === "sent")).type, "sent");
+  assert.deepEqual(env.provider.calls.find((call) => call[0] === "media").slice(1), [{ channelId: CHAT, kind: "group" }, "video/mp4", MP4.length]);
+});
+test("bot video upload: over the video budget is 413; a video declared as an image gets only the image budget; a big picture declared as video is 413", async (t) => {
+  const env = await botEnv(t);
+  const huge = Buffer.concat([MP4, Buffer.alloc(6000)]);
+  assert.equal((await botUpload(env, huge, { "Content-Type": "video/mp4" })).status, 413);
+  assert.equal((await botUpload(env, MP4, { "Content-Type": "image/png" })).status, 413, "declared image: image budget");
+  const bigPng = Buffer.concat([PNG, Buffer.alloc(3000)]);
+  const res = await botUpload(env, bigPng, { "Content-Type": "video/mp4" });
+  assert.equal(res.status, 413);
+});
+test("bot video upload: audio-only MP4 (M4A) and HEIC pictures are neither videos nor accepted images", async (t) => {
+  const env = await botEnv(t);
+  for (const brand of ["M4A ", "heic"]) {
+    const other = Buffer.concat([Buffer.alloc(4), Buffer.from(`ftyp${brand}`)]);
+    other.writeUInt32BE(other.length, 0);
+    const res = await botUpload(env, other, { "Content-Type": "video/mp4" });
+    assert.equal(res.status, 400, brand);
+    assert.equal((await res.json()).code, "INVALID_MEDIA");
+  }
+});
+test("bot video upload still needs the bearer token, no Origin, and the API switch", async (t) => {
+  const env = await botEnv(t);
+  for (const headers of [{ Authorization: "" }, { Origin: "http://evil.example" }, { Authorization: `Bearer linejs_${"A".repeat(43)}` }]) {
+    const res = await botUpload(env, MP4, { "Content-Type": "video/mp4", ...headers });
+    assert.equal(res.status, 403, JSON.stringify(headers));
+  }
+});
+
+test("bot image upload is rate-limited separately from the page upload", async (t) => {
+  const env = await botEnv(t);
+  assert.equal((await botUpload(env, PNG)).status, 200);
+  assert.equal((await botUpload(env, PNG)).status, 200);
+  assert.equal((await botUpload(env, PNG)).status, 200);
+  assert.equal((await botUpload(env, PNG)).status, 429);
+  // Page budget is still free (separate limiter).
+  assert.equal((await upload(env, PNG)).status, 200);
+});
+
+test("a bot cannot send a media id in a chat outside api.chats", async (t) => {
+  const env = await botEnv(t);
+  const bot = await env.open();
+  const mediaId = (await (await botUpload(env, PNG)).json()).mediaId;
+  env.hub.handleMessage({ messageId: "80", channelId: OTHER, channelKind: "group", senderId: "u1", senderName: "小明", text: "別群", contentType: "NONE", createdAt: 8 }, "new");
+  bot.socket.send(JSON.stringify({ type: "message:send", requestId: "x1", chatId: OTHER, mediaId }));
+  assert.equal((await bot.until((f) => f.requestId === "x1")).code, "UNKNOWN_CHAT");
+  assert.equal(env.provider.calls.filter((call) => call[0] === "media").length, 0);
 });

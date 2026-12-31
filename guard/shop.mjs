@@ -1,4 +1,4 @@
-import { classifyFetch } from "./kick-scope.mjs";
+import { classifyFetch, isChallengeKind } from "./kick-scope.mjs";
 // 一頁式詐騙購物站：網域特徵＋訊息文字＋（選用）安全抓頁面（不執行 JS、短逾時、限大小、拒絕內網）。
 // 只輸出分數與訊號名稱，不記網址內容。
 import { lookup } from "node:dns/promises";
@@ -12,6 +12,9 @@ export const LEGIT_SHOPS = [
   "costco.com.tw", "carrefour.com.tw", "ikea.com", "uniqlo.com", "apple.com", "decathlon.tw", "nike.com", "adidas.com.tw", "taobao.com", "tmall.com",
   "aliexpress.com", "ebay.com", "zalora.com.tw", "pinkoi.com", "line.me", "shop.line.me", "gift.line.me",
   "ti.com", // 2026-10-20 德州儀器官網被誤判一頁式（成員分享開發板連結）
+  "vocus.cc", // 2026-11-22 自動反思：方格子（台灣內容／付費專欄平台）文章因 .cc 與文章內名牌字樣被當一頁式可疑（覆核 OK，未發話）
+  "channelnewsasia.com", "technode.com", "thinkingmachines.ai", // 2026-11-24 自動反思：成員貼 AI 新聞整理（CNA、TechNode、Thinking Machines Lab 官網），長英文單字網域被當「亂碼網域」＋文章頁名牌字樣 → 一頁式可疑（覆核 OK，未發話）
+  "tca.org.tw", // 2026-12-03 自動反思：台灣會計／活動類社團法人官網（seminars 子網域的正規研討會報名頁，士軒 12/2 指出被誤標一頁式）；只放寬一頁式判斷與「外部連結」旗標，不碰超高分類別、踢人、白名單
 ];
 const ODD_TLD = /\.(shop|store|top|xyz|vip|club|online|site|buzz|icu|cyou|sbs|cfd|life|live|fun|mom|bond|best|today|sale|deals|boutique|fashion|bags|click|link|monster|rest|quest|work|win|bid|loan|cn|cc|ws|tk|ml|ga|cf|gq)$/i;
 const URL_RE = /(https?:\/\/)?(?<![\w.@-])((?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s，。）)」』]*)?/gi;
@@ -149,7 +152,35 @@ export function allLinksLegit(text) {
 }
 
 /** 唯讀展開短網址（不執行 JS、只跟 HTTP 轉址，最多 5 次，擋內網）：回 { url, html, invite }；invite＝最終網址或頁面裡寫死的 LINE 群組／社群邀請。 */
-export async function expandUrlSafe(url, { timeoutMs = 5000, maxBytes = 200_000, fetchImpl = fetch, resolve = lookup } = {}) {
+// 12/2 誤判審查（Grok Bot 裁定屬 11/26「一律打開連結檢查」）：is.gd／v.gd 被 Cloudflare 挑戰頁擋住時，
+// 改用該服務官方查詢 API（forward.php?format=simple）取目的網址，再照原流程唯讀展開；查不到維持 cf-challenge（人工審核）。
+// 只多一個讀取來源，不改任何判定、刪文、踢人或通知門檻。
+const SHORTENER_LOOKUP_HOSTS = new Set(["is.gd", "v.gd"]);
+export function shortenerLookupUrl(input) {
+  let parsed;
+  try { parsed = input instanceof URL ? input : new URL(input); } catch { return undefined; }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (!SHORTENER_LOOKUP_HOSTS.has(host)) return undefined;
+  const code = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(code)) return undefined;
+  return `https://${host}/forward.php?format=simple&shorturl=${encodeURIComponent(code)}`;
+}
+export function parseShortenerLookup(body) {
+  const t = String(body ?? "").trim();
+  if (!t || t.length > 2048 || /\s/.test(t)) return undefined;
+  try { const u = new URL(t); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.toString() : undefined; } catch { return undefined; }
+}
+async function shortenerLookup(parsed, { timeoutMs, fetchImpl }) {
+  const api = shortenerLookupUrl(parsed);
+  if (!api) return undefined;
+  try {
+    const response = await fetchImpl(new URL(api), { redirect: "manual", signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", Accept: "text/plain" } });
+    if (!response?.ok) return undefined;
+    return parseShortenerLookup(String(await response.text()).slice(0, 4096));
+  } catch { return undefined; }
+}
+
+export async function expandUrlSafe(url, { timeoutMs = 5000, maxBytes = 200_000, fetchImpl = fetch, resolve = lookup, noLookup = false } = {}) {
   let target = url;
   for (let hop = 0; hop < 5; hop++) {
     let parsed;
@@ -170,19 +201,22 @@ export async function expandUrlSafe(url, { timeoutMs = 5000, maxBytes = 200_000,
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) { target = new URL(response.headers.get("location"), parsed).toString(); continue; }
     let html = "";
     const cfServer = /cloudflare/i.test(response.headers.get("server") ?? "") || response.headers.has?.("cf-ray");
-    if ((response.ok || (cfServer && [403, 429, 503].includes(response.status))) && /text\/html|application\/xhtml/i.test(response.headers.get("content-type") ?? "")) {
+    const readable = response.ok || (cfServer && [403, 429, 503].includes(response.status));
+    // 12/4：其他家防機器人擋頁（401／403／405／429／503）也讀一下，只用來認出驗證牆（classifyFetch）；不拿來找邀請、不跟下一跳、不當網站內容。
+    const wallCandidate = !readable && [401, 403, 405, 429, 503].includes(response.status);
+    if ((readable || wallCandidate) && /text\/html|application\/xhtml/i.test(response.headers.get("content-type") ?? "")) {
       const reader = response.body?.getReader();
       const chunks = []; let size = 0;
       while (reader && size < maxBytes) { const { done, value } = await reader.read().catch(() => ({ done: true })); if (done) break; chunks.push(value); size += value.length; }
       reader?.cancel().catch(() => {});
       html = Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(0, maxBytes).toString("utf8");
     }
-    const invite = /line\.me(?:\\?\/)+(?:R(?:\\?\/)+)?ti(?:\\?\/)+g2?(?:\\?\/)/i.test(html)
-      || /openchat\.line\.me\/[a-z]{2}(?:-[a-z]{2,4})?\/(?:cover|join)\//i.test(html);
+    const invite = readable && (/line\.me(?:\\?\/)+(?:R(?:\\?\/)+)?ti(?:\\?\/)+g2?(?:\\?\/)/i.test(html)
+      || /openchat\.line\.me\/[a-z]{2}(?:-[a-z]{2,4})?\/(?:cover|join)\//i.test(html));
     // 短網址中繼頁用 meta refresh 或 location 轉址（不是 3xx）：再跟下一跳，免得只停在第一跳。
     // 短網址中繼頁：meta refresh、JS location、og:url／canonical（指向不同主機）都跟下一跳，避免停在短網址站卻標成 normal。
-    let next = invite ? undefined : html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*content=["']?\s*\d*\s*;?\s*url\s*=\s*['"]?([^"'>\s]+)/i)?.[1] ?? html.match(/(?:window\.)?location(?:\.href)?\s*(?:=|\.replace\(|\.assign\()\s*["'](https?:\/\/[^"']+)["']/i)?.[1];
-    if (!next && !invite && html) {
+    let next = invite || !readable ? undefined : html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*content=["']?\s*\d*\s*;?\s*url\s*=\s*['"]?([^"'>\s]+)/i)?.[1] ?? html.match(/(?:window\.)?location(?:\.href)?\s*(?:=|\.replace\(|\.assign\()\s*["'](https?:\/\/[^"']+)["']/i)?.[1];
+    if (!next && !invite && html && readable) {
       const og = html.match(/property=["']og:url["'][^>]*content=["']([^"']+)/i)?.[1]
         ?? html.match(/content=["']([^"']+)["'][^>]*property=["']og:url["']/i)?.[1]
         ?? html.match(/rel=["']canonical["'][^>]*href=["']([^"']+)/i)?.[1]
@@ -198,8 +232,15 @@ export async function expandUrlSafe(url, { timeoutMs = 5000, maxBytes = 200_000,
     if (next && hop < 4) { try { target = new URL(next.replace(/&amp;/g, "&"), parsed).toString(); continue; } catch {} }
     const headers = {}; for (const key of ["server", "cf-ray", "cf-mitigated"]) { const v = response.headers.get(key); if (v !== null) headers[key] = v; }
     const kind = classifyFetch({ status: response.status, headers, html });
-    // CF 挑戰頁的 html 不是網站內容：不交給後面判斷。
-    return { url: parsed.toString(), html: kind === "cf-challenge" ? "" : (response.ok ? html : ""), invite, status: response.status, kind };
+    if (kind === "cf-challenge" && !noLookup) {
+      const dest = await shortenerLookup(parsed, { timeoutMs, fetchImpl });
+      if (dest) {
+        const via = await expandUrlSafe(dest, { timeoutMs, maxBytes, fetchImpl, resolve, noLookup: true }).catch(() => undefined);
+        if (via) return { ...via, lookup: "shortener-api" };
+      }
+    }
+    // CF 挑戰頁與其他驗證牆的 html 不是網站內容：不交給後面判斷。
+    return { url: parsed.toString(), html: isChallengeKind(kind) ? "" : (response.ok ? html : ""), invite, status: response.status, kind };
   }
   return undefined;
 }

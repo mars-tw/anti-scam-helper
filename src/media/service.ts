@@ -51,7 +51,7 @@ export function isMediaId(id: string): boolean {
 export class MediaService {
   private cache = new Map<string, MediaBytes>();
   private inflight = new Map<string, Promise<MediaBytes | undefined>>();
-  private uploads = new Map<string, { media: MediaBytes; expires: number }>();
+  private uploads = new Map<string, { media: MediaBytes; expires: number; bot: boolean }>();
   private size = 0;
 
   constructor(private readonly maxBytes: number, private readonly source: MediaSource) {}
@@ -104,8 +104,8 @@ export class MediaService {
     }
   }
 
-  /** Holds an uploaded image or video until the browser references it from `message:send`. */
-  putUpload(media: MediaBytes, now = Date.now()): string {
+  /** Holds an uploaded image or video until the client references it from `message:send`. `bot: true` marks a bot API upload (only those may be sent on a bot connection). */
+  putUpload(media: MediaBytes, now = Date.now(), { bot = false }: { bot?: boolean } = {}): string {
     this.pruneUploads(now);
     // Make room for one more: oldest first (Map iterates in insertion order). Videos are held whole,
     // so the count alone would not bound memory.
@@ -117,8 +117,14 @@ export class MediaService {
       held -= entry.media.bytes.length;
     }
     const id = `upload-${randomBytes(16).toString("hex")}`;
-    this.uploads.set(id, { media, expires: now + UPLOAD_TTL_MS });
+    this.uploads.set(id, { media, expires: now + UPLOAD_TTL_MS, bot: bot === true });
     return id;
+  }
+
+  /** True only for a still-held upload that arrived through the bot upload path. */
+  isBotUpload(id: string, now = Date.now()): boolean {
+    this.pruneUploads(now);
+    return this.uploads.get(id)?.bot === true;
   }
 
   getUpload(id: string, now = Date.now()): MediaBytes | undefined {

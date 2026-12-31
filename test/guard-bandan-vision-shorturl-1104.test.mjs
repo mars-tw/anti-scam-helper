@@ -115,9 +115,11 @@ test("expandUrlSafe：個人 ti/p/~ 不標 lineOa（照舊走加好友溫和備�
   const r = await expandUrlSafe("https://s.example/abc12", { fetchImpl, resolve: async () => [{ address: "93.184.216.34" }] });
   assert.notEqual(r?.lineOa, true);
 });
-test("guard：兩個短網址展開入口都接到帶單 LINE@，且不加分數、不踢", () => {
-  assert.equal((src.match(/expanded\?\.lineOa && isLineOaUrl\(expanded\.url\)/g) ?? []).length, 2);
+test("guard：三個短網址展開入口都接到帶單 LINE@，且不加分數、不踢", () => {
+  // 三個入口：①一般短網址 ②11/13 psce.pw 只展開入口 ③疑似短網址
+  assert.equal((src.match(/expanded\?\.lineOa && isLineOaUrl\(expanded\.url\)/g) ?? []).length, 3);
   assert.match(src, /handleBandanLineOa\(ws, message, text, \{ expandedUrl: expanded\.url \}\)/);
+  assert.match(src, /psce: true[\s\S]{0,400}handleBandanLineOa\(ws, message, text, \{ expandedUrl: expanded\.url \}\)/);
 });
 
 // ---- 3) grok EXIT_1（402 額度用完）與 learn-ext 重試 ----

@@ -1,3 +1,5 @@
+import { unlinkListNumbers } from "./list-number.mjs";
+
 // 紅包白名單（依群開啟）：交易所／LINE Pay 官方紅包連結與紅包 QR 不當詐騙（不通知、不刪、不踢）。
 // 只認「官方網域（本身或子網域）＋紅包路徑」；短網址、仿冒網域、夾帶加賴／私訊／要付錢的字眼一律走一般流程。
 export const RED_PACKET_RULES = [
@@ -93,7 +95,8 @@ export function lookalikeExchange(text) {
 // 群主／管理員／受保護成員在記事本貼的連結，是這個群自己的正式資源：同一個連結（主機＋路徑完全一樣，大小寫算）
 // 在這個群再出現，不當詐騙。只比對完全相同的連結，換個短網址代碼就不算。
 export function extractUrls(text) {
-  return (String(text ?? "").match(URL_RE) ?? []).map((url) => url.replace(/[.,，。!！]+$/, ""));
+  // 12/5：編號清單裡的「5.Austin/台北」不是網址（見 list-number.mjs）。
+  return (unlinkListNumbers(String(text ?? "")).match(URL_RE) ?? []).map((url) => url.replace(/[.,，。!！]+$/, ""));
 }
 
 // 少數網站的「哪一個內容」寫在查詢字串（YouTube 的 v、Drive 的 id）：這些參數留在鍵裡，避免白名單一條影片就放行整個網站。

@@ -28,12 +28,13 @@ test("shopping shopWarn 仍為 true（未回歸）", () => {
   assert.equal(shortUrlExpandOutcome({ expanded: { url: "https://shop.example/x" }, shopping: true }).shopWarn, true);
 });
 
-test("guard 訊息路徑與記事本路徑皆呼叫 appendUnresolvedShortReport", () => {
+test("guard 訊息路徑、psce 只展開路徑與記事本路徑皆呼叫 appendUnresolvedShortReport", () => {
   const src = readFileSync(new URL("../guard/guard.mjs", import.meta.url), "utf8");
-  assert.equal((src.match(/appendUnresolvedShortReport\(/g) || []).length, 3); // 定義 1 + 訊息 1 + 記事本 1 → 定義是 function 名，呼叫 2
-  // 定義 + 兩處呼叫
+  assert.equal((src.match(/appendUnresolvedShortReport\(/g) || []).length, 4); // 定義 1 + 訊息 1 + 11/13 psce.pw 只展開入口 1 + 記事本 1 → 呼叫 3
+  // 定義 + 三處呼叫（訊息、psce、記事本）
   assert.match(src, /function appendUnresolvedShortReport/);
   assert.match(src, /unresolved-short-urls\.jsonl/);
   assert.match(src, /note-short-url-expanded[\s\S]{0,200}appendUnresolvedShortReport/);
   assert.match(src, /short-url-expanded[\s\S]{0,200}appendUnresolvedShortReport/);
+  assert.match(src, /psce: true[\s\S]{0,600}appendUnresolvedShortReport\(/);
 });

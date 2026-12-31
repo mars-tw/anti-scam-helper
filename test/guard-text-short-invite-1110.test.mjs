@@ -10,6 +10,10 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WebSocketServer } from '../guard/node_modules/ws/wrapper.mjs';
 import { shortInviteUrls, textShortInviteDecision } from '../guard/text-short-invite.mjs';
+// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
+// 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
+const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NET_MOCK = new URL('./fixtures/net-mock-text-invite-1110.mjs', import.meta.url).href;
@@ -24,14 +28,14 @@ function readLogs(logDir) {
   const out = [];
   for (const name of readdirSync(logDir)) {
     if (!name.startsWith('guard-') || !name.endsWith('.jsonl')) continue;
-    for (const line of readFileSync(join(logDir, name), 'utf8').split('\n')) if (line.trim()) out.push(JSON.parse(line));
+    for (const line of readFileSync(join(logDir, name), 'utf8').split('\n')) if (line.trim()) { try { out.push(JSON.parse(line)); } catch { /* 寫到一半的 log 行：略過，下一輪輪詢再讀 */ } }
   }
   return out;
 }
 const flaggedTimes = (r, id) => r.logs.filter((x) => x.action === 'notified' && x.messageId === id && !String(x.kind).startsWith('done-')).length;
 // 刪文成功時標注是「已刪除」通知（done-deleted）；本帳號被認定是管理員時另有刪前預告。
 const markedTimes = (r, id) => r.logs.filter((x) => x.action === 'notified' && x.messageId === id).length;
-const acted = (r, id) => r.logs.filter((x) => x.messageId === id && x.action === 'text-short-invite-flag').length;
+const acted = (r, id) => r.logs.filter((x) => x.messageId === id && (x.action === 'text-short-invite-flag' || x.action === 'short-group-invite-flag')).length;
 
 // 假案例（仿 11/10 16:44，內容改寫、網址為假）
 const DAYTRADE = '大家好！給大家分享一個當沖群，每天都會有新的當沖和隔日沖分享，當天總損益 141,897$，大家可以加入自選關注看看，不收取任何費用';
@@ -116,7 +120,8 @@ async function runGuard(opts = {}) {
   };
   if (setup) setup(dir, config);
   const cfgPath = join(dir, 'guard.config.json');
-  writeFileSync(cfgPath, JSON.stringify(config));
+  config.highRisk9 = { impersonationNarrowScope: false, ...(config.highRisk9 ?? {}) }; // 12:07 收窄版預設開；本檔驗的是 9e3b292 舊冒名規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs）
+  writeFileSync(cfgPath, JSON.stringify(legacyNotice1214(config)));
   const child = spawn(process.execPath, ['--import', NET_MOCK, 'guard/guard.mjs', cfgPath], {
     cwd: ROOT,
     env: {
@@ -183,7 +188,7 @@ test('E1 11/10 16:44 類案例：當沖群文字＋reurl.cc 展開為別群邀�
   assert.equal(r.removes.length, 0);
   assert.ok(markedTimes(r, 'm1') >= 1, 'm1 應被標注');
   assert.equal(acted(r, 'm1'), 1);
-  assert.ok(r.logs.some((x) => x.action === 'text-short-invite-deleted' && x.messageId === 'm1'));
+  assert.ok(r.logs.some((x) => x.action === 'short-group-invite-deleted' && x.messageId === 'm1'));
 });
 test('E2 中繼頁寫死別群邀請（invite:lookup 查無 → unknown，比照 QR 外部邀請）→ 刪文＋標注、不踢', async () => {
   const r = await runGuard({ live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeHtml1` })] });
@@ -195,7 +200,7 @@ test('E3 對抗：本群自己的邀請（invite:own 同邀請碼）→ 不刪�
   assert.equal(r.deletes.length, 0);
   assert.equal(r.removes.length, 0);
   assert.equal(acted(r, 'm1'), 0);
-  assert.ok(r.logs.some((x) => x.action === 'text-short-invite-check' && x.reason === 'own-invite'));
+  assert.ok(r.logs.some((x) => x.action === 'short-group-invite-allowed' && x.reason === 'own-invite'));
 });
 test('E3b 對抗：本群邀請碼經 invite:lookup 查到同一社群 → 不刪不踢', async () => {
   const r = await runGuard({ invites: { lookup: { FakeOwnTk1110: 's-cA' } }, live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOwn1` })] });
@@ -222,14 +227,26 @@ test('E4c 對抗：白名單成員貼的 → 不刪不踢', async () => {
   assert.equal(r.deletes.length, 0);
   assert.equal(r.removes.length, 0);
 });
-test('E5 對抗：覆核不是 SCAM（OK）→ 不刪不踢', async () => {
+test('E5 覆核 OK（預設設定）→ 刪文＋標注、不踢（11/13 起 shortUrlGroupInvite 預設行為）', async () => {
   const r = await runGuard({ invites: OTHER, reviewAnswer: 'OK\n正常', live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ['m1']);
+  assert.equal(r.removes.length, 0);
+  assert.equal(acted(r, 'm1'), 1);
+  assert.ok(markedTimes(r, 'm1') >= 1);
+});
+test('E5r 覆核 OK＋shortUrlGroupInvite.requireReviewScam:true → 維持原行為：不刪不踢', async () => {
+  const r = await runGuard({ invites: OTHER, reviewAnswer: 'OK\n正常', config: { shortUrlGroupInvite: { requireReviewScam: true } }, live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
   assert.equal(r.deletes.length, 0);
   assert.equal(r.removes.length, 0);
   assert.equal(acted(r, 'm1'), 0);
 });
-test('E5b 對抗：覆核 UNSURE → 不刪不踢', async () => {
+test('E5b 覆核 UNSURE（預設設定）→ 刪文＋標注、不踢', async () => {
   const r = await runGuard({ invites: OTHER, reviewAnswer: 'UNSURE\n不確定', live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ['m1']);
+  assert.equal(r.removes.length, 0);
+});
+test('E5br 覆核 UNSURE＋requireReviewScam:true → 維持原行為：不刪不踢', async () => {
+  const r = await runGuard({ invites: OTHER, reviewAnswer: 'UNSURE\n不確定', config: { shortUrlGroupInvite: { requireReviewScam: true } }, live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
   assert.equal(r.deletes.length, 0);
   assert.equal(r.removes.length, 0);
 });
@@ -305,26 +322,36 @@ test('E13 對抗：同一則（同 messageId）重複送達 → 只刪一次、�
 });
 test('E14 每則都標（6f50b0f）：同人兩則新訊息都刪都標、不踢', async () => {
   const text = `${DAYTRADE} reurl.cc/FakeOther1`;
-  const r = await runGuard({ invites: OTHER, live: [msg('m1', { text }), msg('m2', { text })], waitMs: 7000 });
+  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  const r = await runGuard({ invites: OTHER, live: [msg('m1', { text }), msg('m2', { text })], waitMs: 7000, config: { notifyOnce: { enabled: false } } });
   assert.deepEqual(r.deletes.map((f) => f.messageId).sort(), ['m1', 'm2']);
   assert.ok(markedTimes(r, 'm1') >= 1 && markedTimes(r, 'm2') >= 1);
+  assert.equal(r.removes.length, 0);
+});
+
+test('E14b 同人兩則新訊息（Grok Bot 11/15 08:30 裁決，notifyOnce 預設開）：兩則都刪、只標第一則、第二則靜默刪、不踢', async () => {
+  const text = `${DAYTRADE} reurl.cc/FakeOther1`;
+  const r = await runGuard({ invites: OTHER, live: [msg('m1', { text }), msg('m2', { text })], waitMs: 7000 });
+  assert.deepEqual(r.deletes.map((f) => f.messageId).sort(), ['m1', 'm2']);
+  assert.ok(markedTimes(r, 'm1') >= 1);
+  assert.equal(markedTimes(r, 'm2'), 0);
+  assert.ok(r.logs.some((x) => x.action === 'notify-once-suppressed' && x.messageId === 'm2'));
   assert.equal(r.removes.length, 0);
 });
 test('E15 設定範例：qr.kickOnConfirmed 仍非 true', () => {
   const example = JSON.parse(readFileSync(new URL('../guard/guard.config.example.json', import.meta.url), 'utf8'));
   assert.ok(example.qr?.kickOnConfirmed !== true);
 });
-test('E16 對抗：受保護名（protectedNames）發文者 → 不刪不踢', async () => {
+test('E16 對抗（07:35）：受保護名（protectedNames）但 ID 不同 → 刪文、不踢', async () => {
   const r = await runGuard({ invites: OTHER, config: { protectedNames: ['守護長老'] }, live: [msg('m1', { senderName: '守護長老', text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
-  assert.equal(r.deletes.length, 0);
+  assert.ok(r.deletes.some(d => d.messageId === 'm1'));
   assert.equal(r.removes.length, 0);
-  assert.equal(acted(r, 'm1'), 0);
 });
 test('E17 對抗：邀請網址在 qr.allow 白名單前綴 → 不刪不踢', async () => {
   const r = await runGuard({ invites: OTHER, config: { qr: { enabled: false, kickOnConfirmed: false, allow: ['https://line.me/ti/g2/FakeOtherTk1110'] } }, live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });
   assert.equal(r.deletes.length, 0);
   assert.equal(r.removes.length, 0);
-  assert.ok(r.logs.some((x) => x.action === 'text-short-invite-check' && x.reason === 'qr-allow'));
+  assert.ok(r.logs.some((x) => x.action === 'short-group-invite-allowed' && x.reason === 'qr-allow'));
 });
 test('E18 kickMode kick、非冒名：既有踢人路徑照舊踢一次，本規則不介入、不改成只刪', async () => {
   const r = await runGuard({ invites: OTHER, config: { kickMode: 'kick' }, live: [msg('m1', { text: `${DAYTRADE} reurl.cc/FakeOther1` })] });

@@ -2,7 +2,7 @@
 // 4 短網址展開正常不加 6 分、5 MEDIA_FAILED 重抓一次。群組 ID、暱稱全是假的。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,35 +12,61 @@ import { sendNotice, MAX_NOTICE_MENTIONS } from "../guard/notice.mjs";
 import { shopPageOnlyReviewOk } from "../guard/shop.mjs";
 import { shortUrlNormalLanding, shortUrlExpandOutcome } from "../guard/short-url-outcome.mjs";
 import { SendFailTracker, fetchWithRetry, mediaFailReportLine, sendFailReportLine, summarizeOpsReport } from "../guard/ops-report.mjs";
+// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
+// 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
+const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
 
 const SWAP = "通知：本群明天要刪除了，請大家加入新群 https://line.me/ti/g2/FakeGroup0001 快點";
 const WILL = /將移出|將把|將刪除/;
 
-async function runGuard(extraConfig, live, { history = [], waitMs = 2600, respond = {} } = {}) {
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+function readGuardLogs(dir) {
+  if (!existsSync(join(dir, "logs"))) return [];
+  return readdirSync(join(dir, "logs")).filter((f) => /^guard-.*\.jsonl$/.test(f)).flatMap((f) => readFileSync(join(dir, "logs", f), "utf8").split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }));
+}
+function readOps(dir) {
+  const f = join(dir, "logs", "ops-failures.jsonl");
+  return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : [];
+}
+async function until(pred, { timeoutMs, intervalMs = 25, label = "等待" } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (pred()) return;
+    await sleep(intervalMs);
+  }
+  throw new Error(`${label}逾時`);
+}
+
+// 12/4：機器忙時「換群直連刪文」偶發失敗，根因是固定等 waitMs（預設 2600，訊息還晚 600ms 才送）。
+// 改成條件等待：連上並看到 self-admin-status 後才送訊息，再等到每則即時訊息都進日誌（或呼叫端給的 done），最後等幀／日誌靜止 200ms。
+// 斷言不變；waitMs 只當逾時上限（至少 20 秒），不再當固定睡眠。
+async function runGuard(extraConfig, live, { history = [], waitMs, timeoutMs, respond = {}, done } = {}) {
+  const limit = timeoutMs ?? Math.max(waitMs ?? 0, 20_000);
   const llm = createServer((req, res) => { req.resume(); req.on("end", () => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { content: "SCAM\n測試" } }] })); }); });
-  await new Promise((done) => llm.listen(0, "127.0.0.1", done));
+  await new Promise((d) => llm.listen(0, "127.0.0.1", d));
   const wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
-  await new Promise((done) => wss.on("listening", done));
+  await new Promise((d) => wss.on("listening", d));
   const frames = [];
-  let seq = 0;
+  let seq = 0, socket;
   const chats = ["cKickTest", "cPlainTest", "cWarnOnlyTest", "cExcludedTest", "cLearnTest"];
-  wss.on("connection", (socket) => {
-    socket.send(JSON.stringify({ type: "auth:ready", profile: { userId: "uMe", displayName: "bot" } }));
-    socket.send(JSON.stringify({ type: "channels", channels: chats.map((channelId) => ({ channelId, name: "測試群", kind: "square" })) }));
-    socket.on("message", (data) => {
+  wss.on("connection", (ws) => {
+    socket = ws;
+    ws.send(JSON.stringify({ type: "auth:ready", profile: { userId: "uMe", displayName: "bot" } }));
+    ws.send(JSON.stringify({ type: "channels", channels: chats.map((channelId) => ({ channelId, name: "測試群", kind: "square" })) }));
+    ws.on("message", (data) => {
       const f = JSON.parse(data.toString());
       frames.push(f);
       const custom = respond[f.type]?.(f, frames);
-      if (custom) return socket.send(JSON.stringify({ requestId: f.requestId, ...custom }));
-      if (f.type === "history:fetch") socket.send(JSON.stringify({ type: "history", requestId: f.requestId, chatId: f.chatId, messages: history.filter((m) => m.channelId === f.chatId), hasMore: false }));
-      else if (f.type === "message:send") socket.send(JSON.stringify({ type: "sent", requestId: f.requestId, messageId: `sent${++seq}` }));
-      else if (f.type === "member:remove") socket.send(JSON.stringify({ type: "member:removed", requestId: f.requestId, chatId: f.chatId, messageId: f.messageId, memberId: "x", messageDeleted: true }));
-      else if (f.type === "message:delete") socket.send(JSON.stringify({ type: "message:deleted", requestId: f.requestId }));
-      else if (f.type === "invite:own") socket.send(JSON.stringify({ type: "invite:own", requestId: f.requestId, chatId: f.chatId, links: [] }));
-      else if (f.type === "invite:lookup") socket.send(JSON.stringify({ type: "invite:lookup", requestId: f.requestId, chatId: f.chatId, found: false }));
-      else if (f.requestId) socket.send(JSON.stringify({ type: "error", requestId: f.requestId, code: "NOT_FOUND" }));
+      if (custom) return ws.send(JSON.stringify({ requestId: f.requestId, ...custom }));
+      if (f.type === "history:fetch") ws.send(JSON.stringify({ type: "history", requestId: f.requestId, chatId: f.chatId, messages: history.filter((m) => m.channelId === f.chatId), hasMore: false }));
+      else if (f.type === "message:send") ws.send(JSON.stringify({ type: "sent", requestId: f.requestId, messageId: `sent${++seq}` }));
+      else if (f.type === "member:remove") ws.send(JSON.stringify({ type: "member:removed", requestId: f.requestId, chatId: f.chatId, messageId: f.messageId, memberId: "x", messageDeleted: f.deleteMessage !== false }));
+      else if (f.type === "message:delete") ws.send(JSON.stringify({ type: "message:deleted", requestId: f.requestId }));
+      else if (f.type === "invite:own") ws.send(JSON.stringify({ type: "invite:own", requestId: f.requestId, chatId: f.chatId, links: [] }));
+      else if (f.type === "invite:lookup") ws.send(JSON.stringify({ type: "invite:lookup", requestId: f.requestId, chatId: f.chatId, found: false }));
+      else if (f.requestId) ws.send(JSON.stringify({ type: "error", requestId: f.requestId, code: "NOT_FOUND" }));
     });
-    setTimeout(() => { for (const m of live) socket.send(JSON.stringify({ type: "message", message: { contentType: "NONE", channelKind: "square", createdAt: Date.now(), ...m } })); }, 600);
   });
   const dir = mkdtempSync(join(tmpdir(), "guard-1105-"));
   const model = { backend: "openai", baseUrl: `http://127.0.0.1:${llm.address().port}/v1`, model: "claude-fake", apiKeyEnv: "" };
@@ -53,22 +79,48 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 2600, respon
     kickScope: { excludeChats: ["cExcludedTest"] },
     ...extraConfig,
   };
-  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(config));
+  config.highRisk9 = { impersonationNarrowScope: false, silentKick: false, purgeSender: false, ...(config.highRisk9 ?? {}) }; // 12/10 起 9 分詐騙踢後不公告、刪光該人訊息（silentKick／purgeSender 預設開）；本檔驗舊行為，關掉。 // 12:07 收窄版預設開；本檔驗的是 9e3b292 舊冒名規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs）
+  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(legacyNotice1214(config)));
   const child = spawn(process.execPath, ["guard/guard.mjs", join(dir, "guard.config.json")], { env: { ...process.env, LINEJS_TOKEN: "test", GUARD_NO_KICK_FILE: join(dir, "no-GUARD_NO_KICK"), GUARD_NO_KICK_CHATS_FILE: join(dir, "no-GUARD_NO_KICK_CHATS"), LINEJS_URL: `ws://127.0.0.1:${wss.address().port}` }, stdio: "ignore" });
-  await new Promise((done) => setTimeout(done, waitMs));
-  const exited = child.exitCode !== null ? Promise.resolve() : new Promise((done) => child.once("exit", done));
-  child.kill();
-  await Promise.race([exited, new Promise((done) => setTimeout(done, 3000))]);
-  wss.close(); llm.close();
-  const opsFile = join(dir, "logs", "ops-failures.jsonl");
-  const ops = existsSync(opsFile) ? readFileSync(opsFile, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-  if (process.env.GUARD_1105_DEBUG) { const { readdirSync } = await import("node:fs"); for (const f of readdirSync(join(dir, "logs"))) if (f.startsWith("guard-")) console.error(readFileSync(join(dir, "logs", f), "utf8").split("\n").map((l) => { try { const o = JSON.parse(l); return `${o.action} ${o.reason ?? ""} ${o.code ?? ""} ${o.kind ?? ""}`; } catch { return ""; } }).join("\n")); }
-  rmSync(dir, { recursive: true, force: true });
-  return { frames, ops, removes: frames.filter((f) => f.type === "member:remove"), deletes: frames.filter((f) => f.type === "message:delete"), sends: frames.filter((f) => f.type === "message:send") };
+  const snap = () => {
+    const logs = readGuardLogs(dir);
+    const ops = readOps(dir);
+    return { frames, ops, logs, removes: frames.filter((f) => f.type === "member:remove"), deletes: frames.filter((f) => f.type === "message:delete"), sends: frames.filter((f) => f.type === "message:send") };
+  };
+  try {
+    await until(() => Boolean(socket), { timeoutMs: limit, label: "假 LINE 連線" });
+    await until(() => readGuardLogs(dir).some((l) => l.action === "self-admin-status"), { timeoutMs: limit, label: "守衛啟動" });
+    if (child.exitCode !== null) throw new Error(`guard 提早結束 ${child.exitCode}`);
+    for (const m of live) socket.send(JSON.stringify({ type: "message", message: { contentType: "NONE", channelKind: "square", createdAt: Date.now(), ...m } }));
+    const ids = live.map((m) => m.messageId).filter(Boolean);
+    const finished = done ?? ((r) => ids.length === 0 || ids.every((id) => r.logs.some((l) => l.messageId === id)));
+    await until(() => finished(snap()), { timeoutMs: limit, label: "訊息已處理" });
+    let sig = `${frames.length}:${readGuardLogs(dir).length}:${readOps(dir).length}`;
+    let last = Date.now();
+    const quietDeadline = Date.now() + 5_000;
+    while (Date.now() < quietDeadline) {
+      await sleep(25);
+      const now = `${frames.length}:${readGuardLogs(dir).length}:${readOps(dir).length}`;
+      if (now !== sig) { sig = now; last = Date.now(); }
+      if (Date.now() - last >= 200) break;
+    }
+    if (process.env.GUARD_1105_DEBUG) {
+      for (const f of readdirSync(join(dir, "logs"))) if (f.startsWith("guard-")) console.error(readFileSync(join(dir, "logs", f), "utf8").split("\n").map((l) => { try { const o = JSON.parse(l); return `${o.action} ${o.reason ?? ""} ${o.code ?? ""} ${o.kind ?? ""}`; } catch { return ""; } }).join("\n"));
+    }
+    return snap();
+  } finally {
+    const exited = child.exitCode !== null ? Promise.resolve() : new Promise((d) => child.once("exit", d));
+    if (child.exitCode === null) child.kill();
+    await Promise.race([exited, sleep(3000)]);
+    wss.close(); llm.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const texts = (r) => r.sends.map((f) => f.text ?? "");
 const IMP_ADMIN = [{ messageId: "h1", channelId: "cPlainTest", senderId: "pAdmin", senderName: "阿明", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "大家好", createdAt: Date.now() - 60_000 }];
 const IMP = { messageId: "m1", channelId: "cPlainTest", senderId: "pImp", senderName: "阿明", text: SWAP };
+// 12/25 起冒用管理員名字＋假換群會連人踢（guard-impersonator-kick-20261225）；下面驗的是「只刪」那幾條通知，固定關掉。
+const DELETE_ONLY = { splitMove: { kickImpersonators: false } };
 const SELF_ADMIN = (chatId) => [{ messageId: "h0", channelId: chatId, senderId: "uMe", senderName: "bot", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "嗨", createdAt: Date.now() - 60_000 }];
 
 // ── 1 處置前不預告 ──
@@ -77,53 +129,63 @@ test("1 踢人群：沒有管理權（notAdmin）→ 不發「將移出」，照
   assert.equal(r.removes.length, 1);
   assert.ok(texts(r).every((t) => !WILL.test(t)), JSON.stringify(texts(r)));
   assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
-  assert.match(r.sends[0].text, /已將「陌生人」移出社群/);
-  assert.equal(r.sends[0].replyTo, undefined, "原訊息已刪，不引用");
+  // 11/26 13:44：換群屬超高分類別 → 踢→回報（9.9 分＋類別，不點名）→刪；原本「已將「陌生人」移出社群」。
+  assert.match(r.sends[0].text, /這是詐騙.*已將發訊者移出/);
+  assert.ok(!r.sends[0].text.includes("陌生人"));
+  assert.ok(r.frames.indexOf(r.sends[0]) > r.frames.indexOf(r.removes[0]));
 });
 
 test("1 踢人群：有管理權 → 先發中性「處理中」，移出成功後再發「已移出」", async () => {
   const r = await runGuard({}, [{ messageId: "m1", channelId: "cKickTest", senderId: "pBad", senderName: "陌生人", text: SWAP }], { history: SELF_ADMIN("cKickTest") });
   assert.equal(r.removes.length, 1);
   assert.ok(texts(r).every((t) => !WILL.test(t)), JSON.stringify(texts(r)));
-  assert.equal(r.sends.length, 2, JSON.stringify(texts(r)));
-  assert.match(r.sends[0].text, /疑似詐騙.*處理中/);
-  assert.match(r.sends[1].text, /已將「陌生人」移出社群/);
+  // 11/26 13:44：超高分類別不先發「處理中」，踢完只回報一則 9.9 分，再刪。
+  assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
+  assert.match(r.sends[0].text, /這是詐騙.*已將發訊者移出/);
   const removeAt = r.frames.indexOf(r.removes[0]);
-  assert.ok(r.frames.indexOf(r.sends[1]) > removeAt, "「已移出」在踢人之後");
+  assert.ok(r.frames.indexOf(r.sends[0]) > removeAt, "回報在踢人之後");
+  assert.ok(r.frames.findIndex((f) => f.type === "message:delete" && f.messageId === "m1") > r.frames.indexOf(r.sends[0]), "刪連結在回報之後");
 });
 
 test("1 踢人群：移出失敗 → 只發一則「無法移除，請管理員處理」", async () => {
   const r = await runGuard({}, [{ messageId: "m1", channelId: "cKickTest", senderId: "pBad", senderName: "陌生人", text: SWAP }], { respond: { "member:remove": () => ({ type: "error", code: "NO_PERMISSION", message: "x" }) } });
   assert.equal(r.removes.length, 1);
   assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
-  assert.match(r.sends[0].text, /無法移除.*請管理員處理/);
+  // 11/26 13:44：踢不動＝當沒權限群 → 只通知 9.9 分＋類別（原本「無法移除，請管理員處理」）。
+  assert.match(r.sends[0].text, /這是詐騙/); assert.doesNotMatch(r.sends[0].text, /AI 辨識為/);
   assert.ok(!WILL.test(r.sends[0].text) && !/已將/.test(r.sends[0].text));
 });
 
-test("1 非踢人群：換群邀請只通知，不踢不刪，不出現「將移出」", async () => {
+test("1 非踢人群：11/12 換群直連刪文標注、不踢，不出現「將移出」", async () => {
   const r = await runGuard({}, [{ messageId: "m1", channelId: "cPlainTest", senderId: "pBad", senderName: "陌生人", text: SWAP }]);
-  assert.equal(r.removes.length + r.deletes.length, 0);
+  assert.equal(r.removes.length, 0);
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1"]);
   assert.ok(r.sends.length >= 1);
   assert.ok(texts(r).every((t) => !WILL.test(t)), JSON.stringify(texts(r)));
 });
 
 test("1 非踢人群：冒名＋邀請刪文（沒權限）→ 不預告，刪成功發「已刪除」", async () => {
-  const r = await runGuard({ impersonation: { kickWithInvite: false } }, [IMP], { history: IMP_ADMIN });
+  const r = await runGuard({ ...DELETE_ONLY, impersonation: { kickWithInvite: false } }, [IMP], { history: IMP_ADMIN });
   assert.equal(r.removes.length, 0);
   assert.equal(r.deletes.length, 1);
   assert.ok(texts(r).every((t) => !WILL.test(t)), JSON.stringify(texts(r)));
   assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
-  assert.match(r.sends[0].text, /已刪除「阿明」的疑似詐騙訊息/);
+  // 12/2 士軒 16:21「已確認的改成直接寫是詐騙」：雙模型 SCAM（本檔假模型一律回 SCAM）＝已確認。
+  assert.match(r.sends[0].text, /這是詐騙，已刪除「阿明」的訊息/);
+  assert.doesNotMatch(r.sends[0].text, /疑似/);
 });
 
-test("1 非踢人群：有權限 → 先「處理中」再「已刪除」", async () => {
-  const r = await runGuard({ impersonation: { kickWithInvite: false } }, [IMP], { history: [...IMP_ADMIN, ...SELF_ADMIN("cPlainTest")] });
+test("1 非踢人群：有權限 → 只發「已刪除」一則（12/3 起刪文不再先發「處理中」）", async () => {
+  // 11/27：換群＋邀請屬五類，現在連只通知群也刪＋踢（guard-impinvite-5cat-1127）；本測試驗「只刪」那條通知，關掉五類開關。
+  // 12/3 00:42（Grok Bot 23:17 交辦 6）：同一則訊息不同時發「處理中」＋「已刪除」，刪文預告不發，只留結果那則。
+  const r = await runGuard({ ...DELETE_ONLY, impersonation: { kickWithInvite: false }, highRisk9: { impersonationInviteFiveCategoryKick: false } }, [IMP], { history: [...IMP_ADMIN, ...SELF_ADMIN("cPlainTest")] });
   assert.equal(r.deletes.length, 1);
-  assert.deepEqual(r.sends.map((f) => /處理中/.test(f.text) ? "pending" : /已刪除/.test(f.text) ? "done" : "other"), ["pending", "done"], JSON.stringify(texts(r)));
+  assert.deepEqual(r.sends.map((f) => /處理中/.test(f.text) ? "pending" : /已刪除/.test(f.text) ? "done" : "other"), ["done"], JSON.stringify(texts(r)));
+  assert.ok(r.sends.every((f) => !/處理中/.test(f.text)), JSON.stringify(texts(r)));
 });
 
 test("1 非踢人群：刪除失敗 → 只發一則「無法刪除」", async () => {
-  const r = await runGuard({ impersonation: { kickWithInvite: false } }, [IMP], { history: IMP_ADMIN, respond: { "message:delete": () => ({ type: "error", code: "NO_PERMISSION" }) } });
+  const r = await runGuard({ ...DELETE_ONLY, impersonation: { kickWithInvite: false } }, [IMP], { history: IMP_ADMIN, respond: { "message:delete": () => ({ type: "error", code: "NO_PERMISSION" }) } });
   assert.equal(r.deletes.length, 1);
   assert.equal(r.sends.length, 1, JSON.stringify(texts(r)));
   assert.match(r.sends[0].text, /無法刪除/);
@@ -260,3 +322,51 @@ test("5 端對端：圖片 MEDIA_FAILED → 重抓一次並寫日報", async () 
   assert.ok(fetches.length >= 2, `重抓：${fetches.length}`);
   assert.ok(r.ops.some((o) => o.kind === "media-failed" && o.recovered === false && o.chatId === "cPlainTest"), JSON.stringify(r.ops));
 });
+
+// ── 11/28 11:16（Grok Bot 准）：9.9 通知首送 SEND_FAILED 後分階段重送，保留 @（00:01 Codex／00:13 Codex／03:43 上井 warnOnly）──
+const ADMINS = { cWarnOnlyTest: [{ id: "pAdminA", name: "管理甲", role: "admin" }, { id: "pAdminB", name: "管理乙", role: "coAdmin" }] };
+const NOTIFY_ADMINS = { enabled: true, chats: ["cKickTest", "cPlainTest", "cWarnOnlyTest", "cExcludedTest", "cLearnTest"], cooldownSeconds: 0, beforeActionMs: 10, retryDelayMs: 10, backoffMs: 10, admins: ADMINS };
+const WARN_MSG = [{ messageId: "m1", channelId: "cWarnOnlyTest", senderId: "pBad", senderName: "陌生人", text: SWAP }];
+const shapeOf = (frames) => frames.map((f) => [Boolean(f.replyTo), Boolean(f.mentions?.length)]);
+const notifiedLog = (r) => r.logs.filter((x) => x.action === "notified" || x.action === "notify-failed");
+
+test("11/28 重送保留 @（上井 warnOnly 型）：帶引用的送出失敗（原訊息已不在）→ 階段 1 不引用、保留 @ 成功；log 記 mentioned=true", async () => {
+  const r = await runGuard({ notify: NOTIFY_ADMINS }, WARN_MSG, { waitMs: 3000, respond: { "message:send": (f) => (f.replyTo ? { type: "error", code: "SEND_FAILED" } : undefined) } });
+  assert.equal(r.removes.length + r.deletes.length, 0, "warnOnly 不踢不刪（規則沒動）");
+  assert.deepEqual(shapeOf(r.sends), [[true, true], [false, true]], JSON.stringify(r.sends));
+  assert.deepEqual(r.sends[1].mentions.map((m) => m.userId), r.sends[0].mentions.map((m) => m.userId));
+  for (const m of r.sends[1].mentions) assert.match(r.sends[1].text.slice(m.start, m.end), /^@管理[甲乙]$/);
+  const done = notifiedLog(r);
+  assert.equal(done.length, 1, JSON.stringify(done));
+  assert.equal(done[0].action, "notified");
+  assert.equal(done[0].mentioned, true);
+  assert.equal(done[0].replied, false);
+  assert.deepEqual(done[0].tried, ["SEND_FAILED", "sent"]);
+});
+
+test("11/28 重送保留 @：階段 1（不引用＋@）也失敗 → 階段 2 才拿掉 @；log mentioned=false、tried 三次", async () => {
+  const r = await runGuard({ notify: NOTIFY_ADMINS }, WARN_MSG, { waitMs: 3000, respond: { "message:send": (f) => (f.replyTo || f.mentions?.length ? { type: "error", code: "SEND_FAILED" } : undefined) } });
+  assert.deepEqual(shapeOf(r.sends), [[true, true], [false, true], [false, false]], JSON.stringify(r.sends));
+  assert.ok(!r.sends[2].text.includes("@"), r.sends[2].text);
+  const done = notifiedLog(r);
+  assert.equal(done.length, 1, JSON.stringify(done));
+  assert.equal(done[0].mentioned, false);
+  assert.deepEqual(done[0].tried, ["SEND_FAILED", "SEND_FAILED", "sent"]);
+});
+
+test("11/28 重送保留 @：三次都失敗 → 只送 3 次、記 notify-failed，不踢不刪", async () => {
+  const r = await runGuard({ notify: NOTIFY_ADMINS }, WARN_MSG, { waitMs: 3000, respond: { "message:send": () => ({ type: "error", code: "SEND_FAILED" }) } });
+  assert.equal(r.sends.length, 3, JSON.stringify(r.sends));
+  assert.equal(r.removes.length + r.deletes.length, 0);
+  assert.ok(r.logs.some((x) => x.action === "notify-failed" && x.attempts === 3));
+});
+
+test("11/28 重送保留 @：首送成功 → 只送 1 次、帶引用與 @（行為不變）", async () => {
+  const r = await runGuard({ notify: NOTIFY_ADMINS }, WARN_MSG, { waitMs: 2600 });
+  assert.deepEqual(shapeOf(r.sends), [[true, true]], JSON.stringify(r.sends));
+  const done = notifiedLog(r);
+  assert.equal(done.length, 1);
+  assert.equal(done[0].mentioned, true);
+  assert.equal(done[0].replied, true);
+});
+

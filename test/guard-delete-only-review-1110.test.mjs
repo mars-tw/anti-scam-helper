@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../guard/guard.mjs', import.meta.url), 'utf8');
-const start = source.indexOf('async function deleteOnly(');
-assert.notEqual(start, -1, 'deleteOnly must exist in guard.mjs');
-const end = source.indexOf('\n}\n', start);
-assert.notEqual(end, -1, 'deleteOnly must have a closing brace');
-const functionSource = source.slice(start, end + 2);
+const functionSource = ['deleteOnly', 'deleteOnlyOnce'].map((name) => {
+  const start = source.indexOf(`async function ${name}(`);
+  assert.notEqual(start, -1, `${name} must exist in guard.mjs`);
+  const end = source.indexOf('\n}\n', start);
+  assert.notEqual(end, -1, `${name} must have a closing brace`);
+  return source.slice(start, end + 2);
+}).join('\n');
 
 // Synthetic fixtures only
 const message = {
@@ -35,6 +37,13 @@ function harness(opts = {}) {
   const marks = [];
   const kicked = new Set(); // must never be modified
   const context = {
+    deletionKey: (chatId, messageId) => `${chatId} ${messageId}`,
+    deletedMessages: new Set(),
+    deletingMessages: new Set(),
+    deleteOnlyInFlight: new Set(),
+    // This harness isolates existing policy behavior; anchor windows have integration coverage.
+    rememberDeletionAnchor: () => undefined,
+    deleteAnchorNeighbors: async () => {},
     config: { deleteMessage: opts.deleteMessage ?? true, dryRun: !!opts.dryRun },
     excludedChat: (id) => !!opts.excluded && id === chat,
     learnOnly: new Set(opts.learnOnly ? [chat] : []),
@@ -59,9 +68,11 @@ function harness(opts = {}) {
     sleep: async () => {},
     markSelfCanKick: (...args) => marks.push(args),
     gateHeld: (answer) => !!answer.held,
+    // 反詐 11/14（B1）：deleteOnlyOnce 會看刪除冷卻；這個 harness 只測既有政策，固定不在冷卻中。
+    deletePacer: { coolingDown: () => false },
     kicked,
   };
-  const deleteOnly = vm.runInNewContext(`(${functionSource})`, context);
+  const deleteOnly = vm.runInNewContext(`${functionSource}\ndeleteOnly`, context);
   return { deleteOnly, calls, records, errors, notifications, marks, kicked };
 }
 

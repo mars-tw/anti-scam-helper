@@ -1,0 +1,1528 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "ed4a8a5df38328d44064cedab2f826ea096b1d35",
+  "sourceBlobs": {
+    "guard.mjs": "bc1610bba462f62ede39bb1b432aee260f55ee48",
+    "strong-gate.mjs": "b94e554dfd7df6dc561c571415feef7924f8d624"
+  },
+  "description": "由原始 ed4a8a5 本機程式與全假資料的 loopback 測試擷取；不含原始程式、真實 ID 或圖片。九個案例獨立擷取兩次，正規化結果完全相同。",
+  "normalization": {
+    "framesOmitted": [
+      "requestId"
+    ],
+    "logsOmitted": [
+      "at",
+      "modelMs",
+      "reviewMs",
+      "requestId"
+    ],
+    "barrierLogsExcluded": true,
+    "logsSorted": true,
+    "visionDurationSecondsOmitted": true
+  },
+  "cases": {
+    "global-dual-scam": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "kick-in-scope",
+          "category": "確認是詐騙群組",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "preNotified": false,
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "late-allchats": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "kick-in-scope",
+          "category": "換群／假新群／假二群的群組連結或 QR",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "none",
+          "chatId": "cA",
+          "decision": "notice",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": false,
+          "link": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "假群組連結",
+            "群組邀請連結"
+          ],
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 13,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 71,
+          "textHash": "bcfd6e04766c",
+          "urlKind": "群組邀請",
+          "verdict": "OK"
+        },
+        {
+          "action": "notice",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": false,
+          "link": true,
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "假群組連結",
+            "群組邀請連結"
+          ],
+          "preNotified": false,
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 13,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 71,
+          "textHash": "bcfd6e04766c",
+          "urlKind": "群組邀請",
+          "verdict": "OK"
+        },
+        {
+          "action": "notice",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": false,
+          "link": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "假群組連結",
+            "群組邀請連結"
+          ],
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 13,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 71,
+          "textHash": "bcfd6e04766c",
+          "urlKind": "群組邀請",
+          "verdict": "OK"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "perchat-claude": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "chat-kick-override",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "確認是詐騙群組",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "claude-test",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "preNotified": false,
+          "review": "SCAM",
+          "reviewModel": "claude-test",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageId": "legacy",
+          "model": "claude-test",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "review": "SCAM",
+          "reviewModel": "claude-test",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "early-bandan": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "bandan-line-oa-kick",
+          "chatId": "cA",
+          "contentType": "NONE",
+          "disposition": "kick",
+          "domains": [
+            "line.me"
+          ],
+          "feature": "帶單 LINE@ 假老師",
+          "messageId": "legacy",
+          "names": [
+            "帶單老師 LINE@／官方帳號引流"
+          ],
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 98,
+          "textHash": "2b093066c156",
+          "verdict": "BANDAN_LINE_OA"
+        },
+        {
+          "action": "flagged",
+          "bandanKick": true,
+          "chatId": "cA",
+          "contentType": "NONE",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "names": [
+            "帶單老師 LINE@／官方帳號引流"
+          ],
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 98,
+          "textHash": "2b093066c156",
+          "verdict": "BANDAN_LINE_OA"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "帶單老師 LINE@ 引流（強特徵）",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "removed",
+          "bandanKick": true,
+          "chatId": "cA",
+          "contentType": "NONE",
+          "domains": [
+            "line.me"
+          ],
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "names": [
+            "帶單老師 LINE@／官方帳號引流"
+          ],
+          "preNotified": false,
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 98,
+          "textHash": "2b093066c156",
+          "verdict": "BANDAN_LINE_OA"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "warned-repeat": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "flagged",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "names": [
+            "已提醒仍重複張貼外部 LINE 資訊"
+          ],
+          "noticeKind": "repeat",
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 71,
+          "textHash": "bcfd6e04766c",
+          "verdict": "ASKER_REPEAT"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "換群／假新群／假二群的群組連結或 QR",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "repeat",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "removed",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "names": [
+            "已提醒仍重複張貼外部 LINE 資訊"
+          ],
+          "noticeKind": "repeat",
+          "preNotified": false,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 71,
+          "textHash": "bcfd6e04766c",
+          "verdict": "ASKER_REPEAT"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "early-miner": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "chat-kick-override",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "flagged",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "model": "claude-test",
+          "names": [
+            "同群多個帳號頭像相同"
+          ],
+          "review": "SCAM",
+          "reviewModel": "claude-test",
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "確認是詐騙群組",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "miner-notify-rule",
+          "chatId": "cA",
+          "decision": "kick",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "model": "claude-test",
+          "review": "SCAM",
+          "reviewModel": "claude-test",
+          "rules": [
+            "同群多個帳號頭像相同"
+          ],
+          "senderId": "pRegular",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "plain-share-skip",
+          "chatId": "cA",
+          "messageId": "avatar-seed",
+          "senderId": "pSeed",
+          "textChars": 8,
+          "textHash": "3279d7d2aa20"
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "messageId": "legacy",
+          "reason": "not-admin"
+        },
+        {
+          "action": "removed",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "claude-test",
+          "names": [
+            "同群多個帳號頭像相同"
+          ],
+          "preNotified": false,
+          "review": "SCAM",
+          "reviewModel": "claude-test",
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "member-removed"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        }
+      ]
+    },
+    "anchor-text": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "media:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "message:delete"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已刪除「一般成員」的疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        },
+        {
+          "chatId": "cA",
+          "replyTo": "legacy",
+          "text": "⚠️ 反詐小幫手：這則是疑似詐騙（LINE 邀請／加好友、網址、群組邀請連結），處理中。\n請大家不要點陌生連結、不要加對方 LINE、不要匯款。（AI代理）",
+          "type": "message:send"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "fake-move-image-deleted",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "notified": false,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "確認是詐騙群組",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "preNotified": true,
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "kick",
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "forced": true,
+          "kick": true,
+          "link": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "LINE 邀請／加好友",
+            "網址",
+            "群組邀請連結"
+          ],
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "score": 7,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 101,
+          "textHash": "ceb060de1334",
+          "verdict": "SCAM"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "domains": [
+            "line.me"
+          ],
+          "kind": "removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": true,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "kind": "done-deleted",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "anchor",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "kind": "link-delete",
+          "messageId": "anchor",
+          "reason": "not-admin"
+        },
+        {
+          "action": "qr-scan",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "qrResult": "none",
+          "qrScanned": true,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "fake-move-image-deleted"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        },
+        {
+          "action": "suspect-flag",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageId": "anchor",
+          "names": [
+            "圖片假群組公告（要成員轉移到新群）",
+            "本群混入詐騙，已建立新群重新審核，公告請原成員轉移到新群"
+          ],
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM_WEAK"
+        }
+      ]
+    },
+    "anchor-vision": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "media:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "message:delete"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已刪除「一般成員」的疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "legacy",
+          "type": "media:fetch"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        }
+      ],
+      "logs": [
+        {
+          "action": "fake-move-image-deleted",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "notified": false,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "flagged",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "圖片判詐騙＋帶單／加 LINE／進群引流",
+            "帶單老師請加入新群 https://line.me/ti/g2/FAKEINVITECODE?utm_source=in"
+          ],
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM",
+          "visionLureKick": true
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "圖片判詐騙＋帶單／加 LINE／進群引流（強特徵）",
+          "chatId": "cA",
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "kind": "done-deleted",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "anchor",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "outbound-gated",
+          "chatId": "cA",
+          "kind": "done-removed",
+          "messageId": "legacy",
+          "names": [
+            "圖片判詐騙＋帶單／加 LINE／進群引流",
+            "帶單老師請加入新群 https://line.me/ti/g2/FAKEINVITECODE?utm_source=in"
+          ],
+          "reason": "no-strong-feature",
+          "score": 6,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "outbound-gated",
+          "chatId": "cA",
+          "kind": "removed",
+          "messageId": "legacy",
+          "names": [
+            "圖片判詐騙＋帶單／加 LINE／進群引流",
+            "帶單老師請加入新群 https://line.me/ti/g2/FAKEINVITECODE?utm_source=in"
+          ],
+          "reason": "no-strong-feature",
+          "score": 6,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "kind": "link-delete",
+          "messageId": "anchor",
+          "reason": "not-admin"
+        },
+        {
+          "action": "qr-scan",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "qrResult": "none",
+          "qrScanned": true,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "qr-scan",
+          "chatId": "cA",
+          "messageId": "legacy",
+          "qrResult": "none",
+          "qrScanned": true,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "removed",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "圖片判詐騙＋帶單／加 LINE／進群引流",
+            "帶單老師請加入新群 https://line.me/ti/g2/FAKEINVITECODE?utm_source=in"
+          ],
+          "preNotified": false,
+          "score": 6,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM",
+          "visionLureKick": true
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "fake-move-image-deleted"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        },
+        {
+          "action": "suspect-flag",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageId": "anchor",
+          "names": [
+            "圖片假群組公告（要成員轉移到新群）",
+            "本群混入詐騙，已建立新群重新審核，公告請原成員轉移到新群"
+          ],
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM_WEAK"
+        },
+        {
+          "action": "vision-lure-kick",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageId": "legacy",
+          "model": "fake",
+          "names": [
+            "帶單老師請加入新群 https://line.me/ti/g2/FAKEINVITECODE?utm_source=in"
+          ],
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM"
+        }
+      ]
+    },
+    "anchor-qr-grace": {
+      "frames": [
+        {
+          "chatId": "cA",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cB",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cBarrier",
+          "limit": 100,
+          "type": "history:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "media:fetch"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "anchor",
+          "type": "message:delete"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已刪除「一般成員」的疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        },
+        {
+          "chatId": "cA",
+          "messageId": "legacy",
+          "type": "media:fetch"
+        },
+        {
+          "chatId": "cA",
+          "type": "invite:own"
+        },
+        {
+          "chatId": "cA",
+          "ticket": "FAKEINVITECODE",
+          "type": "invite:lookup"
+        },
+        {
+          "chatId": "cA",
+          "replyTo": "legacy",
+          "text": "⚠️ 反詐小幫手：這則是疑似詐騙（別的社群的 LINE 邀請 QR code），處理中。\n請大家不要點陌生連結、不要加對方 LINE、不要匯款。（AI代理）",
+          "type": "message:send"
+        },
+        {
+          "chatId": "cA",
+          "deleteMessage": true,
+          "messageId": "legacy",
+          "type": "member:remove"
+        },
+        {
+          "chatId": "cA",
+          "text": "⚠️ 反詐小幫手：已將「一般成員」移出社群，並刪除那則疑似詐騙訊息。（AI代理）",
+          "type": "message:send"
+        }
+      ],
+      "logs": [
+        {
+          "action": "fake-move-image-deleted",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "notified": false,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "flagged",
+          "chatId": "cA",
+          "contentType": "IMAGE_QR",
+          "messageId": "legacy",
+          "names": [
+            "別的社群的 LINE 邀請 QR code"
+          ],
+          "qrOrigin": "other",
+          "qrOriginVia": "lookup",
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 58,
+          "textHash": "8e6ae26d6cca",
+          "verdict": "QR_LINE_INVITE"
+        },
+        {
+          "action": "kick-in-scope",
+          "category": "確認是詐騙群組",
+          "chatId": "cA",
+          "messageId": "legacy",
+          "senderId": "pRegular"
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "kind": "done-deleted",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "anchor",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "kind": "done-removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": false,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "notified",
+          "attempts": 1,
+          "chatId": "cA",
+          "kind": "removed",
+          "mentioned": false,
+          "mentions": [],
+          "messageId": "legacy",
+          "replied": true,
+          "tried": [
+            "sent"
+          ]
+        },
+        {
+          "action": "pre-notice-skipped",
+          "chatId": "cA",
+          "kind": "link-delete",
+          "messageId": "anchor",
+          "reason": "not-admin"
+        },
+        {
+          "action": "qr-grace",
+          "chatId": "cA",
+          "contentType": "IMAGE_QR",
+          "messageId": "legacy",
+          "names": [
+            "別的社群的 LINE 邀請 QR code"
+          ],
+          "qrOrigin": "other",
+          "qrOriginVia": "lookup",
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "seconds": 0.25,
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 58,
+          "textHash": "8e6ae26d6cca",
+          "verdict": "QR_LINE_INVITE"
+        },
+        {
+          "action": "qr-scan",
+          "chatId": "cA",
+          "messageId": "anchor",
+          "qrResult": "none",
+          "qrScanned": true,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "qr-scan",
+          "chatId": "cA",
+          "messageId": "legacy",
+          "qrResult": "line-group-invite",
+          "qrScanned": true,
+          "senderId": "pRegular"
+        },
+        {
+          "action": "removed",
+          "chatId": "cA",
+          "contentType": "IMAGE_QR",
+          "messageDeleted": true,
+          "messageId": "legacy",
+          "names": [
+            "別的社群的 LINE 邀請 QR code"
+          ],
+          "preNotified": true,
+          "qrOrigin": "other",
+          "qrOriginVia": "lookup",
+          "review": "SCAM",
+          "reviewModel": "fake",
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "textChars": 58,
+          "textHash": "8e6ae26d6cca",
+          "verdict": "QR_LINE_INVITE"
+        },
+        {
+          "action": "self-admin-inferred",
+          "chatId": "cA",
+          "senderId": "uMe",
+          "via": "fake-move-image-deleted"
+        },
+        {
+          "action": "self-admin-status",
+          "canKick": [],
+          "notAdmin": [
+            "cA",
+            "cB",
+            "cBarrier"
+          ]
+        },
+        {
+          "action": "suspect-flag",
+          "chatId": "cA",
+          "contentType": "IMAGE",
+          "messageId": "anchor",
+          "names": [
+            "圖片假群組公告（要成員轉移到新群）",
+            "本群混入詐騙，已建立新群重新審核，公告請原成員轉移到新群"
+          ],
+          "senderId": "pRegular",
+          "senderName": "一般成員",
+          "verdict": "VISION_SCAM_WEAK"
+        }
+      ]
+    }
+  }
+}

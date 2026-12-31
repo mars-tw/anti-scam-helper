@@ -4,6 +4,7 @@
   "dryRun": true,
   "deleteMessage": true,
   "strongScore": 6,
+  "notes": { "enabled": true, "intervalMinutes": 15, "limit": 20, "maxAgeHours": 48, "deleteOnConfirmed": true },
   "localScreenAll": false,
   "whitelist": [],
   "protectedMembers": [
@@ -109,17 +110,31 @@
     }
   },
   "shortUrlExpand": true,
+  "shortUrlLineOa": {
+    "_說明": "士軒 11/13：短網址落地 LINE 官方帳號＋雙模型 SCAM → 刪文標注；kickChats 內的群可踢人，且不受 GUARD_NO_KICK 全域檔與 kickMode notify 影響（只限這條規則、逐筆授權）。仍擋：killSwitch、learnOnly、excludeChats、GUARD_NO_KICK_CHATS 按群檔、Hao 三群、群主／管理員／staff／白名單／受保護名稱、warnOnly、noDeleteChats、deleteMessage=false、dryRun。預設 kickChats 為空陣列；下面是假 ID 範例。",
+    "kickChats": ["<chatId-礦工群新手區>"]
+  },
+  "shortUrlGroupInvite": {
+    "_說明": "士軒 11/13：短網址展開落到非白名單的別群／社群邀請 → 可能詐騙刪文＋標注（不踢）；高風險拉人入群文（假冒旅行社／購物／超商贈點）＋雙模型 SCAM → 刪文＋群內警告。同人同群警告後再發同類，且該群在 kickChats → 逐筆授權踢人（只略過 GUARD_NO_KICK 全域檔與 kickMode notify）。預設 kickChats 為空陣列＝不踢；下面是假 ID 範例。requireReviewScam=true 回到「覆核 SCAM 才刪」；enabled=false 整條不介入。",
+    "enabled": true,
+    "requireReviewScam": false,
+    "warnTtlDays": 30,
+    "kickChats": ["<chatId-假範例>"]
+  },
   "scamInviteTickets": [],
   "groupPolicies": {
-    "m6e67dc9769ef0f015e9bf37110ea4b9e": {
+    "<chatId-Hao-Claude-Code-假範例>": {
+      "autoKick": false,
       "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
       "_label": "Claude Code"
     },
-    "m4326d9310ae6a55d7aa25f7bf5f8d596": {
+    "<chatId-Hao-Codex-假範例>": {
+      "autoKick": false,
       "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
       "_label": "Codex"
     },
-    "m428a4fc16b94b601aadd924056883c86": {
+    "<chatId-Hao-xAI-Grok-假範例>": {
+      "autoKick": false,
       "kickNote": "2026-11-06 08:32 士軒「先關Hao踢人」。此群不自動踢。",
       "_label": "xAI Grok"
     }

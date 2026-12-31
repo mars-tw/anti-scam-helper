@@ -49,7 +49,7 @@ function run(cmd, args, timeoutMs) {
   });
 }
 
-/** @returns {Promise<{ kind?: string, text: string, urls: string[], qrs: string[], pages: number, error?: string }>} */
+/** @returns {Promise<{ kind?: string, text: string, urls: string[], qrs: string[], pages: number, error?: string, timeoutStage?: "text" | "render" | "qr", qrPagesScanned?: number, urlsTotal?: number }>} */
 export async function scanFile(bytes, options = {}) {
   const o = { ...FILE_SCAN_DEFAULTS, ...options };
   const out = { text: "", urls: [], qrs: [], pages: 0 };
@@ -72,21 +72,28 @@ export async function scanFile(bytes, options = {}) {
     const left = () => Math.max(1000, deadline - Date.now());
     const text = await run(o.pdftotext ?? "pdftotext", ["-q", "-l", String(o.maxPages), "-enc", "UTF-8", pdf, "-"], left());
     if (text.error === "NO_POPPLER") return { ...out, error: "NO_POPPLER" };
+    // 11/28 每日學習（19:27 PDF 逾時）：抽文字就逾時要記下來，不能默默當成「沒有文字」。只補紀錄，不改處置。
+    if (text.error === "TIMEOUT") { out.error = "TIMEOUT"; out.timeoutStage = "text"; }
     out.text = text.stdout.slice(0, o.maxTextChars);
     // 連結註解（文字裡看不到、但點得到的連結）：PDF 原始內容裡的 /URI (...)。
     const raw = bytes.toString("latin1");
     const uris = [...raw.matchAll(/\/URI\s*\(([^)]{4,500})\)/g)].map((m) => m[1]);
-    out.urls = [...new Set([...(out.text.match(URL_RE) ?? []), ...uris])].slice(0, 50);
+    const allUrls = [...new Set([...(out.text.match(URL_RE) ?? []), ...uris])];
+    out.urls = allUrls.slice(0, 50);
+    // 超過 50 個只看前 50 個：記下總數，日報才知道有沒有沒看到的連結。
+    if (allUrls.length > out.urls.length) out.urlsTotal = allUrls.length;
     if (Date.now() < deadline) {
       const r = await run(o.pdftoppm ?? "pdftoppm", ["-q", "-r", String(o.dpi), "-l", String(o.maxPages), "-png", pdf, join(dir, "p")], left());
-      if (r.error === "TIMEOUT") out.error = "TIMEOUT";
+      if (r.error === "TIMEOUT") { out.error = "TIMEOUT"; out.timeoutStage ??= "render"; }
       const pngs = readdirSync(dir).filter((f) => f.endsWith(".png")).sort().slice(0, o.maxPages);
       out.pages = pngs.length;
+      out.qrPagesScanned = 0;
       for (const png of pngs) {
-        if (Date.now() > deadline) { out.error = "TIMEOUT"; break; }
+        if (Date.now() > deadline) { out.error = "TIMEOUT"; out.timeoutStage ??= "qr"; break; }
         try { const qr = readQr("image/png", readFileSync(join(dir, png))); if (qr) out.qrs.push(qr); } catch {}
+        out.qrPagesScanned += 1;
       }
-    } else out.error = "TIMEOUT";
+    } else { out.error = "TIMEOUT"; out.timeoutStage ??= "render"; }
     return out;
   } catch (error) {
     return { ...out, error: "SCAN_FAILED" };

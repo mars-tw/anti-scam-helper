@@ -14,6 +14,16 @@ export const KICK_FAKE_PORN_PDF = "確認是假色情 PDF";
 export const KICK_BANDAN = "帶單老師 LINE@ 引流（強特徵）";
 // 士軒 11/5 21:13：看圖判 SCAM（不是不確定）且圖中文字有帶單／加 LINE／進群引流 → 可踢（只由看圖流程帶 visionLureKick 進來）。
 export const KICK_VISION_LURE = "圖片判詐騙＋帶單／加 LINE／進群引流（強特徵）";
+// 士軒 11/12：短網址落地 LINE 官方帳號＋雙模型 SCAM，只在 shortUrlLineOa.kickChats 指定的群、由 handleShortLineOa 帶 shortLineOaKick 進來。
+export const KICK_SHORT_LINE_OA = "短網址導向 LINE 官方帳號（雙模型詐騙，限指定群）";
+// 士軒 11/13：短網址落地別群邀請＋高風險拉人入群文＋雙模型 SCAM，警告後再犯；只由 handleShortGroupInvite 帶 shortGroupInviteKick 進來，且限 shortUrlGroupInvite.kickChats。
+export const KICK_SHORT_GROUP_INVITE_REPEAT = "短網址導向別群邀請＋高風險拉人入群文（雙模型詐騙，警告後再犯，限指定群）";
+// 士軒 11/13 16:58：股票／名人新聞引流＋加賴暗號（強特徵），只由 handleStockLure 帶 stockLureKick 進來，且限 stockLure.kickChats（未設則沿用 shortUrlLineOa.kickChats）。
+export const KICK_STOCK_LURE = "股票／名人新聞引流＋加賴暗號（強特徵，限指定群）";
+// 士軒 11/14 11:45–11:50：看圖引流或詐騙 QR（雙模型）刪文踢人，只由 handleLureKick 帶 lureKick 進來（不限 kickChats，需有管理權限）。
+export const KICK_VISION_QR_LURE = "看圖算力租賃／當沖跟單引流或詐騙 QR（雙模型）";
+// 士軒 11/22 18:03：冒名刪文後再貼連結／QR，只由後續踢人路徑帶 forgedFollowupKick 進來，且限 followupKickChats。
+export const KICK_FORGED_FOLLOWUP = "冒名刪後再貼連結／QR（限指定群）";
 export const KICK_CATEGORIES = [KICK_FAKE_GROUP, KICK_SCAM_GROUP, KICK_FAKE_LUXURY, KICK_FAKE_PORN_PDF];
 
 const norm = (s) => String(s ?? "").normalize("NFKC").replace(/[\s\u200b-\u200f\u2060\ufeff\u3000\u2800\u3164]+/g, "");
@@ -25,7 +35,7 @@ export const MOVE_GROUP = /(新|二|2|副|備用|分|另一?個)(的)?(群|社�
 // 規則層已經判到的「換群」類命中名稱（rules.mjs）。
 const MOVE_RULE_NAMES = new Set(["假群組公告", "假群組連結", "催促加入新群", "疑似假群組"]);
 // 在提醒／詢問（引用別人的詐騙訊息來警告大家）：不踢，照舊通知。
-const WARNING = /(?:疑似|可能是?|小心|注意|提醒|警告|防範|謹防|當心).{0,10}(?:詐騙|假群|假冒|冒充|冒用|被騙)|(?:不要|勿|別|切勿|請勿|千萬別|千萬不要)\s*(?:隨便|亂)?\s*(?:加入|點|加|相信|理會|上當|掃)|是詐騙嗎|是不是(詐騙|假的)|這.{0,4}(可信|能信)(嗎|不)|165/;
+export const WARNING = /(?:疑似|可能是?|小心|注意|提醒|警告|防範|謹防|當心).{0,10}(?:詐騙|假群|假冒|冒充|冒用|被騙)|(?:不要|勿|別|切勿|請勿|千萬別|千萬不要)\s*(?:隨便|亂)?\s*(?:加入|點|加|相信|理會|上當|掃)|是詐騙嗎|是不是(詐騙|假的)|這.{0,4}(可信|能信)(嗎|不)|165/;
 
 // 假精品：1:1／複刻／高仿／原單／尾單／AAA／名牌超低價。
 // 10/26 23:47：「確認假精品」的字眼只認高仿／1:1（一比一）；低價、折扣、名牌字眼不算（那些走一般連結只評分）。
@@ -85,7 +95,7 @@ export function kickScopeDecision({ chatId, excluded = false, scope = {}, ...con
   if (excluded) return { kick: false, reason: "excluded" };
   const chat = kickScopeChat(chatId, scope);
   if (!chat.ok) return { kick: false, reason: chat.reason };
-  const category = kickCategory(content) ?? (content.bandanKick === true ? KICK_BANDAN : content.visionLureKick === true ? KICK_VISION_LURE : undefined);
+  const category = kickCategory(content) ?? (content.bandanKick === true ? KICK_BANDAN : content.visionLureKick === true ? KICK_VISION_LURE : content.shortLineOaKick === true ? KICK_SHORT_LINE_OA : content.shortGroupInviteKick === true ? KICK_SHORT_GROUP_INVITE_REPEAT : content.stockLureKick === true ? KICK_STOCK_LURE : content.lureKick === true ? KICK_VISION_QR_LURE : content.forgedFollowupKick === true ? KICK_FORGED_FOLLOWUP : undefined);
   if (!category) return { kick: false, reason: "not-kick-category" };
   return { kick: true, category };
 }
@@ -94,18 +104,58 @@ export function kickScopeDecision({ chatId, excluded = false, scope = {}, ...con
 // 只有「明確是 Cloudflare 挑戰／攔截頁」才算無法辨識：cf-mitigated: challenge 標頭，或 Cloudflare 的 403／503 且頁面是挑戰頁。
 // 逾時、DNS 失敗、連線錯誤、一般 403／404／5xx 都「不算」（可能只是暫時連不上），照一般流程只評分。
 export const CF_CHALLENGE_HTML = /<title>\s*(Just a moment|Attention Required|請稍候|Un instant)|cf-browser-verification|challenge-platform|cf_chl_|cf-challenge|\/cdn-cgi\/challenge-platform/i;
+
+// ── 12/4（士軒「遇到人機驗證的怎麼辦」）：不只 Cloudflare ─────────────────
+// 各家防機器人／人機驗證頁（DataDome、PerimeterX、AWS WAF、DDoS-Guard、Imperva、Sucuri、Vercel、阿里／騰訊滑塊、reCAPTCHA／hCaptcha／Turnstile 擋在前面）
+// 就算回 200，守衛讀到的也只是驗證頁、不是網站內容：不能當「讀到正常網頁」拿掉網址分數，改走無法辨識（@管理員人工看，不刪不踢）。
+// 詐騙站也會故意擋一層驗證躲檢查，所以讀不到＝交給人，不是放行。
+// 假的人機驗證（叫人按 Win＋R／⌘＋空白鍵 再貼上指令，或偷偷把 PowerShell／mshta 指令寫進剪貼簿）＝裝惡意程式的手法，另外標 fake-captcha。
+// 只看「驗證牆」：頁面有大量正常內容、只是表單裡有驗證元件（報名表、留言表單）不算。
+// Cloudflare 挑戰頁只認 Cloudflare 自己的標頭／403・503（classifyFetch 前兩行），這裡不看 CF 字樣：Cloudflare 會在一般 200 頁面注入
+// /cdn-cgi/challenge-platform/ 偵測腳本，而且「不是 Cloudflare 的 403 寫 Just a moment」照 10/26 23:01 不算。
+export const CHALLENGE_KINDS = Object.freeze(new Set(["cf-challenge", "captcha", "fake-captcha"]));
+export const isChallengeKind = (kind) => CHALLENGE_KINDS.has(kind);
+const CAPTCHA_INTERSTITIAL = /captcha-delivery\.com|px-captcha|_pxCaptcha|awswaf|aws-waf-token|ddos-guard|_Incapsula_Resource|Incapsula incident|sucuri_cloudproxy|Sucuri WebSite Firewall|Vercel Security Checkpoint|_____tmd_____|aliyun_captcha|TCaptcha\.js|turing\.captcha|wappass\.baidu\.com|geetest|arkoselabs|funcaptcha/i;
+const CAPTCHA_PHRASE = /verify(?:ing)? (?:that )?you(?:'re| are)(?: a)? human|are you (?:a )?(?:human|robot)|i'?m not a robot|checking (?:your browser|if the site connection is secure)|complete the security check|human verification|bot verification|press (?:&|and) hold|人機驗證|真人驗證|安全驗證|驗證(?:您|你)(?:是|不是)(?:真人|人類|機器人)|我不是機器人|請(?:先)?(?:完成|進行)(?:安全|人機)?驗證|拖動(?:下方)?滑塊|滑動驗證/i;
+const CAPTCHA_WIDGET = /g-recaptcha|recaptcha\/api\.js|google\.com\/recaptcha|h-captcha|hcaptcha\.com\/1\/api\.js|cf-turnstile|challenges\.cloudflare\.com\/turnstile/i;
+// 假人機驗證：可見文字要真的在講「驗證你是真人／不是機器人」，再加上「Win＋R（或 ⌘＋空白鍵開終端機）＋貼上」步驟，或「寫剪貼簿＋系統指令」。
+const FAKE_CAPTCHA_CONTEXT = /captcha|not a robot|are you (?:a )?human|verify (?:that )?you(?:'re| are)(?: a)? human|human verification|verification (?:steps|id|code)|人機驗證|真人驗證|驗證(?:您|你)(?:是|不是)(?:真人|人類|機器人)|我不是機器人|機器人驗證/i;
+const RUN_DIALOG = /(?:win(?:dows)?|⊞|視窗|徽標)\s*(?:鍵|key)?\s*(?:\+|＋|和|與|and)\s*R(?![a-z])/i;
+const MAC_TERMINAL = /(?:⌘|command|cmd)\s*(?:\+|＋)\s*(?:space|空白)[\s\S]{0,160}(?:terminal|終端機)/i;
+const PASTE_STEP = /ctrl\s*(?:\+|＋)\s*v|(?:⌘|command|cmd)\s*(?:\+|＋)\s*v|貼上|paste/i;
+const CLIPBOARD_WRITE = /navigator\.clipboard\.writeText|execCommand\(\s*["']copy["']\s*\)|clipboardData\.setData/i;
+const SHELL_COMMAND = /powershell|pwsh|mshta|cmd(?:\.exe)?\s+\/[ck]|\biex\b|invoke-expression|frombase64string|bitsadmin|certutil|rundll32|msiexec|wscript|cscript|\.hta\b|curl\s+[^|\n]{1,200}\|\s*(?:ba|z)?sh\b|osascript/i;
+function visibleText(html) {
+  return String(html ?? "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+/** 頁面是不是驗證牆：回 "fake-captcha"（假人機驗證）／"captcha"（守衛被擋在驗證頁外）／undefined（一般頁面）。只看 HTML，不執行 JS。 */
+export function captchaWallKind(html = "") {
+  const h = String(html ?? "");
+  if (!h.trim()) return undefined;
+  const title = (h.match(/<title[^>]*>([^<]{0,300})<\/title>/i)?.[1] ?? "").trim();
+  const text = visibleText(h);
+  const seen = `${title} ${text}`;
+  if (FAKE_CAPTCHA_CONTEXT.test(seen) && ((PASTE_STEP.test(text) && (RUN_DIALOG.test(text) || MAC_TERMINAL.test(text))) || (CLIPBOARD_WRITE.test(h) && SHELL_COMMAND.test(h)))) return "fake-captcha";
+  if (text.length >= 1500) return undefined;
+  const head = `${title} ${text.slice(0, 300)}`;
+  // 只有驗證元件、沒什麼字（<120 字）才算牆；短的報名表、留言表單有正常內容，不算。
+  if (CAPTCHA_INTERSTITIAL.test(h) || CAPTCHA_PHRASE.test(head) || (CAPTCHA_WIDGET.test(h) && text.length < 120)) return "captcha";
+  return undefined;
+}
 export function classifyFetch({ status, headers = {}, html = "", error } = {}) {
   if (error) return /timeout|abort/i.test(String(error)) ? "timeout" : "network";
   const h = Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
   const cloudflare = /cloudflare/i.test(h.server ?? "") || "cf-ray" in h;
   if (/challenge/i.test(h["cf-mitigated"] ?? "")) return "cf-challenge";
   if (cloudflare && (status === 403 || status === 503 || status === 429) && CF_CHALLENGE_HTML.test(html)) return "cf-challenge";
+  const wall = (status >= 200 && status < 300) || [401, 403, 405, 429, 503].includes(status) ? captchaWallKind(html) : undefined;
+  if (wall) return wall;
   if (status >= 200 && status < 300) return "ok";
   return `http-${status ?? "unknown"}`;
 }
-/** 要不要走「無法辨識 → 刪文＋引用留言＋私下回報」：只有 cf-challenge，而且網域不在放行清單、群和發訊者都在範圍內。 */
+/** 要不要走「無法辨識 → 刪文＋引用留言＋私下回報」：只有驗證頁（cf-challenge／captcha／fake-captcha），而且網域不在放行清單、群和發訊者都在範圍內。 */
 export function unrecognizedLinkAction({ kind, allowed = false, excluded = false, chatId, scope = {} } = {}) {
-  if (kind !== "cf-challenge") return { act: false, reason: kind ?? "unknown" };
+  if (!isChallengeKind(kind)) return { act: false, reason: kind ?? "unknown" };
   if (allowed) return { act: false, reason: "allowlisted" };
   if (excluded) return { act: false, reason: "excluded" };
   const chat = kickScopeChat(chatId, scope);
