@@ -1,6 +1,7 @@
 // 端對端：真的啟動 guard.mjs，接假的 LINE.js WebSocket 伺服器與假的模型（永遠回 SCAM，最壞情況），
 // 檢查受保護成員、冒名、kickMode=notify 不會送出踢人請求。
 import assert from "node:assert/strict";
+import { HAO_FIXTURE, haoPolicies } from "./hao-fixture.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -11,12 +12,17 @@ import QRCode from "qrcode";
 import { WebSocketServer } from "../guard/node_modules/ws/wrapper.mjs";
 import { KnowledgeCache } from "../guard/knowledge.mjs";
 import { makePdf } from "./fake-pdf.mjs";
+// 12/14（士軒「同一人…只需進行一次提醒」「只需要發布一次踢人回應」「最好是連詐騙的id 也使用@標注」）：同一人只發一次（notify.personOnceMinutes）、
+// @ 發文帳號（notify.mentionSender）、踢人前不發「處理中」（notify.kickPreview）、同一人有詐騙紀錄或第二次貼邀請就不放行（highRisk9.senderSignalMinutes）預設開。
+// 這支舊測試照 12/10 的慣例固定舊設定，繼續測原本的流程；新行為見 guard-sender-signal-20261214、guard-person-notice-unit-20261214。
+const legacyNotice1214 = (c) => ({ ...c, notify: { personOnceMinutes: 0, mentionSender: false, kickPreview: true, ...(c?.notify ?? {}) }, highRisk9: { senderSignalMinutes: 0, ...(c?.highRisk9 ?? {}) } });
 
+const E2E_NET_MOCK = new URL("./fixtures/net-mock-e2e-line-invite.mjs", import.meta.url).href;
 const SCAM_TEXT = "通知：本群明天要刪除了，請大家加入新群 https://scam-site.xyz/join 快點";
 const NORMAL_TEXT = "我剛剛醒，睡很久";
 const now = Date.now();
 
-async function runGuard(extraConfig, live, { history = [], waitMs = 2500, chatAnswer, visionAnswer, media, setup, channels, invites = {}, file } = {}) {
+async function runGuard(extraConfig, live, { history = [], waitMs = 2500, until, untilTimeoutMs = 20_000, chatAnswer, visionAnswer, media, setup, channels, invites = {}, file } = {}) {
   const llm = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
@@ -32,6 +38,10 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 2500, chatAn
   await new Promise((done) => wss.on("listening", done));
   const frames = [];
   let seq = 0;
+  // 偶發失敗原因（15:5x～17:0x 查）：固定等待 waitMs 是從「啟動 guard 子程序」起算，連同 node 開機、連線、600ms 後才送訊息一起扣；
+  // 全套併發 4 加上別的測試吃 CPU 時，開機就吃掉好幾百毫秒到數秒，動作還沒發生等待就結束了（沒有 setTimeout 與判斷邏輯的賽跑，是等待時間被負載吃掉）。
+  // 改成從「訊息已送給 guard」起算（等待長度不變：waitMs − 600ms），開機慢不再吃掉處理時間；沒連上時最多多等 15 秒就照舊收工。
+  let sentLive; const sentLiveP = new Promise((done) => { sentLive = done; });
   wss.on("connection", (socket) => {
     socket.send(JSON.stringify({ type: "auth:ready", profile: { userId: "uMe", displayName: "bot" } }));
     socket.send(JSON.stringify({ type: "channels", channels: channels ?? [{ channelId: "cA", name: "社群甲", kind: "square" }, { channelId: "cB", name: "社群乙", kind: "square" }] }));
@@ -47,7 +57,7 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 2500, chatAn
       else if (f.type === "invite:own") socket.send(JSON.stringify({ type: "invite:own", requestId: f.requestId, chatId: f.chatId, squareMid: `s-${f.chatId}`, links: invites.own ?? [] }));
       else if (f.type === "invite:lookup") socket.send(JSON.stringify(invites.lookup?.[f.ticket] ? { type: "invite:lookup", requestId: f.requestId, chatId: f.chatId, found: true, squareMid: invites.lookup[f.ticket] } : { type: "invite:lookup", requestId: f.requestId, chatId: f.chatId, found: false }));
     });
-    setTimeout(() => { for (const m of live) socket.send(JSON.stringify({ type: "message", message: { contentType: "NONE", channelKind: "square", createdAt: Date.now(), ...m } })); }, 600);
+    setTimeout(() => { for (const m of live) socket.send(JSON.stringify({ type: "message", message: { contentType: "NONE", channelKind: "square", createdAt: Date.now(), ...m } })); sentLive(); }, 600);
   });
   const dir = mkdtempSync(join(tmpdir(), "guard-e2e-"));
   const model = { backend: "openai", baseUrl: `http://127.0.0.1:${llm.address().port}/v1`, model: "fake", apiKeyEnv: "" };
@@ -58,16 +68,28 @@ async function runGuard(extraConfig, live, { history = [], waitMs = 2500, chatAn
     catchUp: { scanMinutes: 0 }, knowledge: { enabled: false, prefetch: false }, ...extraConfig,
   };
   if (setup) setup(dir, config);
-  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(config));
-  const child = spawn(process.execPath, ["guard/guard.mjs", join(dir, "guard.config.json")], { env: { ...process.env, LINEJS_TOKEN: "test", GUARD_NO_KICK_FILE: join(dir, "no-GUARD_NO_KICK"), GUARD_NO_KICK_CHATS_FILE: join(dir, "no-GUARD_NO_KICK_CHATS"), LINEJS_URL: `ws://127.0.0.1:${wss.address().port}` }, stdio: "ignore" });
-  await new Promise((done) => setTimeout(done, waitMs));
+  // 反詐 11/14：刪除節流（預設 3 秒）只在 guard-delete-pace-1114 測；既有 e2e 時序不受影響。
+  config.deletePace ??= { minGapMs: 0 };
+  config.highRisk9 = { impersonationNarrowScope: false, silentKick: false, purgeSender: false, ...(config.highRisk9 ?? {}) }; // 12/10 起 9 分詐騙踢後不公告、刪光該人訊息（silentKick／purgeSender 預設開）；本檔驗舊行為，關掉。 // 12:07 收窄版預設開；本檔驗的是 9e3b292 舊冒名規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs）
+  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(legacyNotice1214(config)));
+  const child = spawn(process.execPath, ["--import", E2E_NET_MOCK, "guard/guard.mjs", join(dir, "guard.config.json")], { env: { ...process.env, LINEJS_TOKEN: "test", GUARD_NO_KICK_FILE: join(dir, "no-GUARD_NO_KICK"), GUARD_NO_KICK_CHATS_FILE: join(dir, "no-GUARD_NO_KICK_CHATS"), LINEJS_URL: `ws://127.0.0.1:${wss.address().port}` }, stdio: "ignore" });
+  const result = () => ({ frames, removes: frames.filter((f) => f.type === "member:remove"), deletes: frames.filter((f) => f.type === "message:delete"), sends: frames.filter((f) => f.type === "message:send") });
+  // until：等到動作出現就結束（上限 untilTimeoutMs），給會做掃檔／讀邀請、在負載下容易超過固定秒數的測試用；其他測試仍走原來的 waitMs。
+  if (typeof until === "function") {
+    const t0 = Date.now();
+    while (!until(result()) && Date.now() - t0 < untilTimeoutMs) await new Promise((done) => setTimeout(done, 50));
+    await new Promise((done) => setTimeout(done, 200));
+  } else {
+    await Promise.race([sentLiveP, new Promise((done) => setTimeout(done, waitMs + 15_000))]);
+    await new Promise((done) => setTimeout(done, Math.max(0, waitMs - 600)));
+  }
   // 等守衛真的結束（收到 SIGTERM 會先把參考資料存檔），再讀檔，免得偶爾讀到存檔前的內容。
   const exited = child.exitCode !== null ? Promise.resolve() : new Promise((done) => child.once("exit", done));
   child.kill();
   await Promise.race([exited, new Promise((done) => setTimeout(done, 3000))]);
   wss.close(); llm.close();
   if (process.env.GUARD_E2E_KEEP) console.error(`guard-e2e dir: ${dir}`); else rmSync(dir, { recursive: true, force: true });
-  return { frames, removes: frames.filter((f) => f.type === "member:remove"), deletes: frames.filter((f) => f.type === "message:delete"), sends: frames.filter((f) => f.type === "message:send") };
+  return result();
 }
 
 // 11/5 14:43 士軒新評分標準：群內發言總閘。下面標 runGuardLegacy 的舊測試關掉總閘，驗證閘門後面的舊路徑仍正常。
@@ -234,9 +256,13 @@ test("冒名＋群組邀請連結：kickWithInvite=true 且 kickMode=kick 才踢
   assert.ok(r.sends.length >= 1);
 });
 
-test("冒名＋邀請連結：別的社群剛好有同名管理員 → 不算冒名，不踢不刪不通知（跨社群誤踢）", async () => {
-  const r = await runGuard({ ...{ kickMode: "notify", impersonation: { kickWithInvite: true } } }, [{ messageId: "m1", channelId: "cB", senderId: "pImp", senderName: "阿明", text: INVITE }], { history: ADMIN_HISTORY });
-  assert.equal(r.removes.length + r.deletes.length, 0);
+test("11/12：別的社群剛好有同名管理員不算冒名；一般成員別群直連仍刪文標注、不踢", async () => {
+  // 偶發失敗原因（15:5x 查）：原本固定等 waitMs=2500ms 就收工，但訊息要等 harness 600ms 後才送、守衛還要讀歷史、展開／讀邀請頁（INVITE 是假邀請碼，沙箱沒網路時要等連線失敗），
+  // 負載高時「刪文」還沒送出 2500ms 就到了，deletes 便是空的。沒有 setTimeout 與判斷的賽跑，是測試等得不夠久；改成等到刪文＋通知都出現（上限 20 秒）再驗，驗「不踢」前仍多等 200ms。
+  const r = await runGuard({ ...{ kickMode: "notify", impersonation: { kickWithInvite: true } } }, [{ messageId: "m1", channelId: "cB", senderId: "pImp", senderName: "阿明", text: INVITE }], { history: ADMIN_HISTORY, until: (s) => s.deletes.length > 0 && s.sends.length > 0 });
+  assert.equal(r.removes.length, 0);
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1"]);
+  assert.ok(r.sends.length >= 1);
   assert.ok(!r.sends.some((f) => f.chatId === "cB" && f.replyTo === "m1" && /冒用/.test(f.text ?? "")), JSON.stringify(r.sends));
 });
 
@@ -397,7 +423,8 @@ test("假冒管理員：暱稱「管理員小美」只閒聊 → 只記錄，不
 });
 
 test("假冒管理員＋換群內容（無連結）→ 每則都通知（士軒 11/10「每次對方發出就標」），不刪不踢", async () => {
-  const r = await runGuardLegacy({ ...FAKE }, [
+  // Grok Bot 11/15 08:30 裁決後預設同人只標一次；本測試保留 notifyOnce 關閉時的舊行為
+  const r = await runGuardLegacy({ ...FAKE, notifyOnce: { enabled: false } }, [
     { messageId: "m1", channelId: "cA", senderId: "pFake", senderName: "小幫手-小美", text: "本群即將關閉，請大家搬到新群" },
     { messageId: "m2", channelId: "cA", senderId: "pFake", senderName: "小幫手-小美", text: "請大家私我拿新群資訊" },
   ], { waitMs: 3500 });
@@ -441,7 +468,8 @@ function seedKnowledge(dir, config, { seed = true } = {}) {
   const url = "https://127.0.0.1:1/h3-readme";
   writeFileSync(join(dir, "topics.json"), JSON.stringify({ topics: [{ id: "minimax-h3", title: "MiniMax H3", match: ["(?<![a-z0-9<\\/#._\\-])h3(?![a-z0-9_>])"], exclude: ["<\\s*\\/?\\s*h3"], sources: [{ label: "官方 README", url }] }] }));
   config.knowledge = { enabled: true, prefetch: false, topicsFile: join(dir, "topics.json"), fetchTimeoutMs: 500 };
-  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(config));
+  config.highRisk9 = { impersonationNarrowScope: false, silentKick: false, purgeSender: false, ...(config.highRisk9 ?? {}) }; // 12/10 起 9 分詐騙踢後不公告、刪光該人訊息（silentKick／purgeSender 預設開）；本檔驗舊行為，關掉。 // 12:07 收窄版預設開；本檔驗的是 9e3b292 舊冒名規則，所以測試設定關掉收窄（新規則見 guard-impinvite-5cat-1127.test.mjs）
+  writeFileSync(join(dir, "guard.config.json"), JSON.stringify(legacyNotice1214(config)));
   if (seed) new KnowledgeCache(join(dir, "logs", "knowledge")).write(url, `# MiniMax H3\nMiniMax H3 is an open-weight video model. SEEDFACT output duration 4-15 seconds at 24 FPS.\n${"x ".repeat(120)}`);
 }
 const groundedAnswer = (req) => {
@@ -741,23 +769,25 @@ test("機器人訓練群：設定的 callNames（例如寵物名）也算在叫�
   assert.deepEqual(r.sends.map((f) => f.replyTo), ["z1"], JSON.stringify(r.sends.map((f) => [f.chatId, f.replyTo])));
 });
 
-test("通知層刪踢只限踢人群：其他群（沒有 per-chat kick）貼跨群群組邀請／冒充負責人要匯款 → 不踢、不刪", async () => {
+test("11/12：非踢人群的別群直連刪文標注；冒充負責人要匯款維持不刪，全部不踢", async () => {
   const r = await runGuard({ kickMode: "notify", groupPolicies: { cC: { kickMode: "kick" } } }, [
     { messageId: "x1", channelId: "cA", senderId: "pX", senderName: "陌生人", text: "請把餘額匯到指定帳戶，匯款單拍照給我" },
     { messageId: "x2", channelId: "cA", senderId: "pY", senderName: "路人", text: "新群在這 https://line.me/ti/g2/ZzYyXx99" },
     { messageId: "x3", channelId: "cB", senderId: "pY", senderName: "路人", text: "新群在這 https://line.me/ti/g2/ZzYyXx99" },
   ]);
   assert.equal(r.removes.length, 0, "其他群不送踢人");
-  assert.equal(r.deletes.length, 0, "其他群不刪訊息");
+  assert.deepEqual(r.deletes.map((f) => f.messageId).sort(), ["x2", "x3"], "只刪別群直連，不刪 x1");
+  for (const chatId of ["cA", "cB"]) assert.ok(r.sends.some((f) => f.chatId === chatId), `${chatId} 應標注`);
 });
 
-test("仿冒群主／管理員直接刪踢只限踢人群：其他群貼 👑 仿冒暱稱 → 不踢", async () => {
+// 士軒 11/27 07:25（Grok Bot 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：其他群仍不踢，但這則改成刪（原本 0 則刪）。
+test("仿冒群主／管理員直接刪踢只限踢人群：其他群貼 👑 仿冒暱稱 → 不踢（11/27 起只刪這則）", async () => {
   const history = [{ messageId: "h1", channelId: "cB", senderId: "pAdm", senderName: "阿明老師", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "大家好", createdAt: Date.now() - 60_000 }];
   const r = await runGuard({ kickMode: "notify", groupPolicies: { cC: { kickMode: "kick" } } }, [
     { messageId: "y1", channelId: "cB", senderId: "pFake", senderName: "👑阿明老師", text: "今天天氣不錯" },
   ], { history });
   assert.equal(r.removes.length, 0);
-  assert.equal(r.deletes.length, 0);
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ["y1"]);
 });
 
 // ── 10/26 踢人範圍改版（22:59／23:01／23:02／23:07／23:15）端對端 ──
@@ -804,7 +834,7 @@ test("23:07 對抗：加好友文字夾群組邀請 → 照群組規則踢", asy
 const FILE_MSG = { messageId: "f1", channelId: "cA", senderId: "pBad", senderName: "陌生人", contentType: "FILE", card: { kind: "file", name: "x.pdf", size: 1, fileId: "file-f1" } };
 test("23:15 檔案：PDF 內含群組 QR → 刪文＋踢", async () => {
   const data = (await makePdf({ text: "hello", qr: KS_GROUP })).toString("base64");
-  const r = await runGuard({ fileScan: { enabled: true } }, [FILE_MSG], { file: { name: "外流私密.pdf", data }, waitMs: 5000 });
+  const r = await runGuard({ fileScan: { enabled: true } }, [FILE_MSG], { file: { name: "外流私密.pdf", data }, until: (x) => x.removes.length >= 1 });
   assert.equal(r.removes.length, 1);
 });
 test("23:15 檔案：排除群（excludeChats）的群組 QR PDF → 不踢", async () => {
@@ -823,11 +853,13 @@ test("23:15 檔案：PDF 只有一般連結 → 只列評分，不刪不踢；�
 
 // ── 10/26 23:47：kickScope.allChats=true（正式設定會開；預設關）──
 const ALL = { kickMode: "kick", kickScope: { allChats: true }, scamShop: { enabled: true, fetchPage: false }, impersonation: { kickWithInvite: true } };
-test("allChats：kick 模式換群連結 → 踢；kickMode=notify 即使 allChats 也不踢", async () => {
+test("11/12 11:16 allChats：kick 模式保留換群連結踢人；notify 模式補上直連刪文標注", async () => {
   const on = await runGuard(ALL, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: KS_MOVE }]);
   assert.equal(on.removes.length, 1);
   const off = await runGuard({ kickMode: "notify", kickScope: { allChats: true } }, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: KS_MOVE }]);
   assert.equal(off.removes.length, 0);
+  assert.deepEqual(off.deletes.map((f) => f.messageId), ["m1"]);
+  assert.ok(off.sends.length >= 1);
 });
 test("allChats：excludeChats／learnOnly／warnOnly 的群 → 換群連結、假精品都一定不踢", async () => {
   for (const extra of [{ kickScope: { allChats: true, excludeChats: ["cA"] } }, { groupPolicies: { cA: { learnOnly: true } } }, { groupPolicies: { cA: { warnOnly: true } } }]) {
@@ -856,9 +888,11 @@ test("allChats：檔案路徑照同一套 → 一般群踢；排除群、只學�
   }
 });
 const IMP_HISTORY = [{ messageId: "h1", channelId: "cA", senderId: "pAdmin", senderName: "阿明", senderRole: "coAdmin", channelKind: "square", contentType: "NONE", text: "大家好", createdAt: now - 60_000 }];
-test("23:47 冒名＋一般連結 → 只回評分，不刪不踢（allChats 開著也一樣）", async () => {
+// 士軒 11/27 07:25（Grok Bot 轉）「冒充管理員的人，聊天訊息也刪，但不踢」：仍不踢、照回評分，但這則改成刪（原本不刪）。
+test("23:47 冒名＋一般連結 → 回評分、不踢（allChats 開著也一樣；11/27 起刪這則）", async () => {
   const r = await runGuardLegacy(ALL, [{ messageId: "m1", channelId: "cA", senderId: "pImp", senderName: "阿明", text: "大家看這篇 https://scam-site.xyz/a" }], { history: IMP_HISTORY, waitMs: 3500 });
-  assert.equal(r.removes.length + r.deletes.length, 0);
+  assert.equal(r.removes.length, 0);
+  assert.deepEqual(r.deletes.map((f) => f.messageId), ["m1"]);
   assert.ok(r.sends.some((f) => String(f.text).includes("詐騙評分")), JSON.stringify(r.sends.map((f) => f.text)));
 });
 test("23:47 冒名＋外部群組邀請 → 仍刪文＋踢", async () => {
@@ -880,9 +914,17 @@ test("23:47 冒用群主＋私聊 QR（ti/p）→ 不踢", async () => {
 });
 
 test("11/5 總閘：高分但只有一般連結（無強特徵）→ 群內完全不發，只記日誌", async () => {
-  const r = await runGuard({}, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: SCAM_TEXT }]);
+  // 測試離線：一般網址展開必然失敗。本則驗既有 strong-gate，所以把 11/26 highRisk9「任何連結展開失敗都人工審核」切回 short-only。
+  const r = await runGuard({ highRisk9: { unrecognizedReview: { onExpandFail: "short-only" } } }, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: SCAM_TEXT }]);
   assert.equal(r.removes.length, 0);
   assert.equal(r.sends.length, 0);
+});
+test("11/26 預設（onExpandFail=all）：同一則一般連結展開失敗 → 不刪不踢，只發一則 AI 無法辨識人工審核", async () => {
+  const r = await runGuard({}, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: SCAM_TEXT }]);
+  assert.equal(r.removes.length, 0);
+  assert.equal(r.deletes.length, 0);
+  assert.equal(r.sends.length, 1, JSON.stringify(r.sends));
+  assert.ok(String(r.sends[0].text).includes("AI 無法辨識") && String(r.sends[0].text).includes("人工審核"), r.sends[0].text);
 });
 
 // 士軒 11/5 19:57–19:59：帶單老師 LINE@ 過 strong-gate → 踢人群刪文＋踢；excludeChats／warnOnly 不踢；交易所官方／商家促銷／管理員不誤中。
@@ -988,7 +1030,7 @@ test("11/5 看圖引流對抗：交易所官方公告、活動宣傳、商家促
 });
 
 // ── 11/06：共用關卡。旗標、Hao kickNote、受保護名稱換新 ID、forced／allChats。──
-const HAO_CLAUDE = "m6e67dc9769ef0f015e9bf37110ea4b9e";
+const HAO_CLAUDE = HAO_FIXTURE[0].chatId; // 真實 ID 只在主機 config（groupPolicies.autoKick=false）
 test("11/06 旗標不存在：kick 模式換群連結仍踢", async () => {
   const r = await runGuard({ kickMode: "kick" }, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: KS_MOVE }]);
   assert.equal(r.removes.length, 1);
@@ -1010,30 +1052,43 @@ test("11/06 按群旗標：清單內的群不踢，清單外仍踢", async () =>
       writeFileSync(chats, "cA\n");
       config.enforcement = { noKickFlagFile: join(dir, "absent-flag"), noKickChatsFile: chats };
     },
+    until: (r) => r.deletes.length >= 1,
   });
   assert.equal(blocked.removes.length, 0);
+  assert.ok(blocked.deletes.length >= 1, "清單內的群仍應刪文，只是不踢");
   const open = await runGuard({ kickMode: "kick" }, [{ messageId: "m1", channelId: "cA", senderId: "pBad", senderName: "陌生人", text: KS_MOVE }], {
     setup(dir, config) {
       const chats = join(dir, "GUARD_NO_KICK_CHATS");
       writeFileSync(chats, "cOther\n");
       config.enforcement = { noKickFlagFile: join(dir, "absent-flag"), noKickChatsFile: chats };
     },
+    until: (r) => r.removes.length >= 1,
   });
   assert.equal(open.removes.length, 1);
 });
 test("11/06 Hao 三群 kickNote：kick 模式＋allChats 也不自動踢", async () => {
   const r = await runGuard({
-    kickMode: "kick", kickScope: { allChats: true },
+    kickMode: "kick", kickScope: { allChats: true }, groupPolicies: haoPolicies(),
     notify: { enabled: true, chats: [HAO_CLAUDE], cooldownSeconds: 0, beforeActionMs: 10 },
   }, [{ messageId: "m1", channelId: HAO_CLAUDE, senderId: "pBad", senderName: "陌生人", text: KS_MOVE }], {
     channels: [{ channelId: HAO_CLAUDE, name: "Claude Code", kind: "square" }],
   });
   assert.equal(r.removes.length, 0);
 });
-test("11/06 白名單換新 ID：名稱相同（含物件取代字元）只暫緩，不踢不刪，也不寫入新 ID", async () => {
+test("11/19 07:32 偽造名（名稱塞入 \\uFFFC 不可見字元）＋換群邀請：只刪不踢", async () => {
   const r = await runGuard({
     kickMode: "kick", kickScope: { allChats: true },
     protectedIds: [{ note: "星語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
   }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "\uFFFC星語", text: KS_MOVE }]);
-  assert.equal(r.removes.length + r.deletes.length, 0, JSON.stringify([...r.removes, ...r.deletes]));
+  assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
+  assert.ok(r.deletes.length >= 1, JSON.stringify(r.deletes));
+});
+
+test("11/06 白名單換新 ID：名稱完全相同（07:35）刪文、不踢，也不寫入新 ID", async () => {
+  const r = await runGuard({
+    kickMode: "kick", kickScope: { allChats: true },
+    protectedIds: [{ note: "星語（測試用，不寫入新 ID）", ids: ["pOldStar"] }],
+  }, [{ messageId: "m1", channelId: "cA", senderId: "pNewStar", senderName: "星語", text: KS_MOVE }]);
+  assert.equal(r.removes.length, 0, JSON.stringify(r.removes));
+  assert.ok(r.deletes.length >= 1, JSON.stringify(r.deletes));
 });

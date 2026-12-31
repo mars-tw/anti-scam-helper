@@ -1,19 +1,25 @@
-import { isPlainAntiScamBotAlert, containsNameToken, looksLike } from "./policy.mjs";
+import { isPlainAntiScamBotAlert, containsNameToken, looksLike, differentFamilies, strongFirstLayer } from "./policy.mjs";
 import { FRIEND_ADD, GROUP_INVITE } from "./kick-scope.mjs";
 import { BANDAN_LINE_OA, hasBandanLure, hasLineOaForm, isBandanLineOa as isBandanLineOaMatch } from "./line-oa-bandan.mjs";
 const INVITE_RE = /line\.me\/(?:R\/)?ti\/g2?\/|openchat\.line\.me\/|line\.me\/(?:R\/)?square\//i;
 export const CROSS_INVITE = "同群組邀請跨群出現";
 /** 踢人群（per-chat kickMode:kick，維護者 10/22 15:51）可刪踢的通知層理由；其他群一律只通知。 */
 export const MINER_KICKABLE = new Set([CROSS_INVITE, "冒充負責人問帳戶／指定匯款", "同群多個帳號頭像相同", "同群多個帳號暱稱相同且像真管理員"]);
-/** 踢人群刪踢判斷：沿用 decideChatKick 規則（Claude 判 SCAM；覆核 SCAM／空／逾時→踢；OK／UNSURE→通知；非 Claude→通知）。 */
-export function minerAction({ perChatKick, reasons = [], verdict, model, review, protectedMember }) {
+/**
+ * 踢人群刪踢判斷：沿用 decideChatKick 規則。第一層是 Claude 或官方 GPT 判 SCAM：覆核 SCAM／空／逾時→踢，OK／UNSURE→通知；
+ * 12/4（士軒「修好能自動切換就好」）第一層落到 Grok／Meta：覆核由不同家族模型明確判 SCAM 才踢，否則通知。
+ */
+export function minerAction({ perChatKick, reasons = [], verdict, model, review, reviewModel, protectedMember }) {
   if (!perChatKick || protectedMember || !reasons.some((r) => MINER_KICKABLE.has(r))) return "notice";
-  if (verdict !== "SCAM" || !/^claude/i.test(String(model ?? ""))) return "notice";
-  return review === "SCAM" || review === undefined || review === "UNAVAILABLE" || review === "TIMEOUT" ? "kick" : "notice";
+  if (verdict !== "SCAM") return "notice";
+  if (strongFirstLayer(model)) return review === "SCAM" || review === undefined || review === "UNAVAILABLE" || review === "TIMEOUT" ? "kick" : "notice";
+  return review === "SCAM" && differentFamilies(model, reviewModel) ? "kick" : "notice";
 }
 // 通知層（10/22 誤判審查／情資分析）：只決定「要不要通知管理員」，分數只算通知分，絕不計入踢人分數，也不刪文。
 import { createHash } from "node:crypto";
 import { ANTI_SCAM_WARNING, MAINSTREAM_CONTENT_DOMAINS, PLATFORM_SHORTENERS, SHORTENERS as RULE_SHORTENERS, STOCK_LIST_LURE } from "./rules.mjs";
+import { unlinkListNumbers } from "./list-number.mjs";
+import { quietMoveText } from "./quiet-move.mjs";
 
 const URL_RE = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/gi;
 const INVEST = /投資|帶單|跟單|老師|獲利|報酬|收益|配息|股票|虛擬貨幣|幣圈|合約|USDT|期貨|黃金/i;
@@ -78,7 +84,8 @@ export const NOTIFY_RULES = [
   // 10/23 晨會：假管理員「群裡有機器人洗版／開新群／搬群」話術。只通知（踢人分數仍只看 rules.mjs 的假群組公告）。
   // 10/24 自動反思：群友的防詐提醒文字（「疑似詐騙提醒…不要加入新群」）被這條觸發、兩個模型都判 OK 仍通知。
   // 沒有任何網址／邀請時，若文字是防詐提醒語氣，或第一層與覆核都判 OK，就不算（只會更少通知）。
-  { name: "假管理員搬群話術", score: 4, direct: true, match: (t, ctx = {}) => MOVE_GROUP.test(t) && !(!hasLinkOrInvite(t) && (ANTI_SCAM_WARNING.test(t) || (ctx.verdict === "OK" && ctx.review === "OK"))) },
+  // 12/7：換說法、不寫「群」字的搬家文（另外準備了一個備用的地方…）也算（quiet-move.mjs）。
+  { name: "假管理員搬群話術", score: 4, direct: true, match: (t, ctx = {}) => (MOVE_GROUP.test(t) || quietMoveText(t)) && !(!hasLinkOrInvite(t) && (ANTI_SCAM_WARNING.test(t) || (ctx.verdict === "OK" && ctx.review === "OK"))) },
   // 10/24 情資：工作指示口吻要匯款／問帳戶餘額（假老闆、假主管）。只通知，不進踢人分數，不在 MINER_KICKABLE。
   // 白名單／管理員／受保護成員發的不算；防詐提醒語氣不算。
   { name: WORK_MONEY, score: 4, direct: true, match: (t, ctx = {}) => !ctx.protectedSender && WORK_MONEY_RE.test(t) && WORK_TONE.test(t) && !ANTI_SCAM_WARNING.test(t) },
@@ -341,9 +348,22 @@ export function imageNotify(verdict, reason) {
     if (urgeInstall && (hasQr || hasShort)) names.push("催促安裝＋短網址或QR");
   }
   const loss = /虧損|賠|負報酬|-\d/.test(r) && !/獲利|盈利|\+\d/.test(r);
-  const profitOnly = !names.length && !loss && /獲利|盈利|收益|報酬|\+[0-9]/.test(r);
+  // 11/23 自動反思：社群貼文／創作者後台數據（觀看、互動、「收益」）不是投資獲利截圖，不記進獲利追蹤；
+  // 同時出現交易字眼（合約、K 線、USDT、帶單…）照舊算獲利圖。只影響通知層，不動刪踢。
+  const socialStats = SOCIAL_STATS_RE.test(r) && !TRADE_WORDS_RE.test(r);
+  const profitOnly = !names.length && !loss && !socialStats && /獲利|盈利|收益|報酬|\+[0-9]/.test(r);
   return { notify: names.length > 0, names, profitOnly, loss };
 }
+
+const SOCIAL_STATS_RE = /貼文|創作者|粉專|粉絲專頁|頻道|觀看|瀏覽|觸及|互動數|追蹤者|主控板|後台數據|洞察報告|insights/i;
+const TRADE_WORDS_RE = /交易|合約|K\s*線|持倉|倉位|盈虧|損益|USDT|BTC|ETH|幣|股票|股價|投資|帶單|跟單|當沖|報酬率|槓桿|做多|做空|入金|出金|網格|派網|交易所/i;
+// 11/23 自動反思：獲利截圖後「只貼主流知識／影音平台連結」不算接著貼網址（10/22：AI 與一般知識連結放行）。
+// 刻意不用 KNOWLEDGE 的 docs.* 寬鬆寫法，只列平台主網域；子網域仿冒（github.com.evil.tld）照算。
+const PROFIT_FOLLOW_SAFE_HOSTS = ["github.com", "gitlab.com", "youtube.com", "youtu.be", "wikipedia.org", "arxiv.org", "huggingface.co", "stackoverflow.com", "npmjs.com"];
+const profitFollowSafe = (u) => {
+  const host = (String(u).replace(/^https?:\/\//i, "").split(/[/?#:]/)[0] || "").toLowerCase().replace(/\.$/, "");
+  return PROFIT_FOLLOW_SAFE_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+};
 
 /** 依發訊者／內容雜湊的 24h 狀態（b、3 的 SCAM≥2、跨群同內容）。只在記憶體，不存檔。 */
 export function makeNotifyTracker({ windowMs = 24 * 3_600_000, max = 5000 } = {}) {
@@ -361,7 +381,10 @@ export function makeNotifyTracker({ windowMs = 24 * 3_600_000, max = 5000 } = {}
     /** 最近 24h 貼過獲利截圖，現在接著貼網址或叫人私訊。 */
     followsProfit(chatId, senderId, text, now = Date.now()) {
       const list = prune(profit.get(`${chatId} ${senderId}`) ?? [], now);
-      return list.length > 0 && (Boolean(firstUrl(text)) || /私訊|私聊|密我|加我|加賴|加line/i.test(String(text ?? "")));
+      if (!list.length) return false;
+      const t = String(text ?? "");
+      if (/私訊|私聊|密我|加我|加賴|加line/i.test(t)) return true;
+      return (t.match(URL_RE) ?? []).some((u) => !profitFollowSafe(u));
     },
     /** 記一次 SCAM 判定：回 true＝同一發訊者 24h 內 ≥2 次。 */
     scam(senderId, now = Date.now()) {
@@ -402,6 +425,7 @@ export const REPEAT_SCAM = "同一人 24 小時內第 2 次判詐騙";
 /** 文字訊息的通知層判斷（呼叫端只在原本沒有處置時呼叫）。回 names（空陣列＝不通知）。 */
 export function textNotifyReasons({ text, chatId, senderId, result, tracker, shorteners = [], inviteExpanded = false, protectedSender = false, log, senderName, adminNames = [] }) {
   const names = [];
+  text = unlinkListNumbers(text); // 12/5：編號清單裡的「5.Austin/台北」不是網址（見 list-number.mjs）
   if (isPlainAntiScamBotAlert(text)) return names; // 其他防詐機器人的提醒且沒有任何連結訊號：不通知（有連結照一般流程）
 
   const ns = notifyScore(text, { verdict: result.verdict, review: result.review, protectedSender });
@@ -508,9 +532,9 @@ export function isKnowledgePage(url, html = "") {
 }
 /** 確定特徵：有這些就不因「只有覆核判 SCAM」而降級。 */
 export const CERTAIN_FEATURES = new Set(["群組邀請連結", "短網址導向群組邀請", "已知詐騙群組邀請", "疑似短網址", "短網址", "已知詐騙網域", "催促加入新群", "假群組公告", "假群組連結"]);
-/** 第一層 Claude 判 OK、只有覆核判 SCAM、沒有確定特徵 → true＝只記錄不通知不標記。 */
+/** 第一層 Claude（12/4 起官方 GPT 也算）判 OK、只有覆核判 SCAM、沒有確定特徵 → true＝只記錄不通知不標記。 */
 export function reviewOnlyScam({ verdict, model, review, names = [] }) {
-  return verdict === "OK" && /^claude/i.test(String(model ?? "")) && review === "SCAM" && !names.some((n) => CERTAIN_FEATURES.has(n));
+  return verdict === "OK" && strongFirstLayer(model) && review === "SCAM" && !names.some((n) => CERTAIN_FEATURES.has(n));
 }
 
 /** 10/28 誤通知：一般成員的文字只命中「假群組公告」（無任何連結、QR、LINE ID 或私下聯絡方式、也不是自稱管理員），

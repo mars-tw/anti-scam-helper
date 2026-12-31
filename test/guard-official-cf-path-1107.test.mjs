@@ -60,7 +60,9 @@ const challengeResponse = {
   html: '<title>Just a moment</title>',
 };
 
-function harness({ dryRun = false, response = challengeResponse, finalUrl } = {}) {
+// 士軒 11/26 13:49「無法辨識的一律@管理員人工審核」：預設（highRisk9 開）改成 @管理員人工審核、不刪；legacy:true 測舊行為（highRisk9.unrecognizedReview 關）。
+function harness({ dryRun = false, response = challengeResponse, finalUrl, legacy = false } = {}) {
+  const reviews = [];
   const fetches = [];
   const frames = [];
   const records = [];
@@ -106,15 +108,32 @@ function harness({ dryRun = false, response = challengeResponse, finalUrl } = {}
     unrecognizedReport: () => undefined,
     withAgentLabel: (text) => text,
     markSelfCanKick: (...args) => marks.push(args),
+    hr9: { enabled: true, unrecognizedReview: { enabled: !legacy } },
+    // 12/7：人工審核通知依「是不是短網址」選用語（這裡測的都是一般網站）。
+    isShortLinkUrl: () => false,
+    hr9Review: async (ws, received, text, reason, opts) => { assert.equal(ws, socket); assert.equal(received, message); reviews.push({ text, reason, short: opts?.short }); },
   };
   const check = new vm.Script(`(${functionSource})`).runInNewContext(context);
-  return { check, fetches, frames, records, marks, errors };
+  return { check, fetches, frames, records, marks, errors, reviews, legacy };
 }
 
 function deletes(h) {
   return h.frames.filter((frame) => frame.type === 'message:delete');
 }
+/** 會處置的情況：新行為＝@管理員人工審核一次、不刪；legacy＝刪文。 */
 function assertDeleted(h) {
+  const probe0 = h.records.find((entry) => entry.action === 'link-probe');
+  assert.equal(probe0?.result, 'cf-challenge');
+  assert.equal(probe0?.act, true);
+  if (!h.legacy) {
+    assert.equal(deletes(h).length, 0, '新行為不刪');
+    assert.equal(h.reviews.length, 1);
+    assert.equal(h.reviews[0].reason, 'cf-challenge');
+    assert.equal(h.marks.length, 0);
+    assert.equal(h.errors.length, 0);
+    return;
+  }
+  assert.equal(h.reviews.length, 0);
   assert.equal(deletes(h).length, 1);
   assert.equal(deletes(h)[0].chatId, chatId);
   assert.equal(deletes(h)[0].messageId, message.messageId);
@@ -137,7 +156,7 @@ for (const host of ['techorange.com', 'www.techorange.com', 'midjourney.com', 'w
 for (const domain of ['techorange.com', 'midjourney.com']) {
   for (const dot of ['\u3002', '\uff0e', '\uff61']) {
     const url = `https://${domain}${dot}evil.invalid/article`;
-    test(`Unicode-dot hostile suffix is fetched and deleted: ${url}`, async () => {
+    test(`Unicode-dot hostile suffix is fetched and flagged for review: ${url}`, async () => {
       assert.equal(new URL(url).hostname, `${domain}.evil.invalid`);
       const h = harness();
       assert.equal(await h.check(socket, message, url), true);
@@ -172,7 +191,20 @@ for (const domain of ['techorange.com', 'midjourney.com']) {
   }
 }
 
-test('unknown Cloudflare challenge actually deletes the message', async () => {
+test('legacy（unrecognizedReview 關）：unknown Cloudflare challenge 照舊刪文', async () => {
+  const h = harness({ legacy: true });
+  const url = 'https://unknown.invalid/article';
+  assert.equal(await h.check(socket, message, url), true);
+  assert.deepEqual(h.fetches, [url]);
+  assertDeleted(h);
+});
+test('legacy（unrecognizedReview 關）：仿冒官方網域照舊刪文', async () => {
+  const h = harness({ legacy: true });
+  assert.equal(await h.check(socket, message, 'https://techorange.com.evil.invalid/article'), true);
+  assertDeleted(h);
+});
+
+test('unknown Cloudflare challenge actually is flagged (review, no delete)', async () => {
   assert.equal(classifyFetch(challengeResponse), 'cf-challenge');
   const h = harness();
   const url = 'https://unknown.invalid/article';
@@ -203,7 +235,7 @@ for (const text of [
   'https://www.techorange.com/article https://unknown.invalid/article',
   'https://unknown.invalid/article https://www.midjourney.com/article',
 ]) {
-  test(`official and unknown mixed links still delete: ${text}`, async () => {
+  test(`official and unknown mixed links still flagged: ${text}`, async () => {
     const h = harness();
     assert.equal(await h.check(socket, message, text), true);
     assert.deepEqual(h.fetches, ['https://unknown.invalid/article']);
@@ -236,4 +268,5 @@ test('ordinary HTTP failure is not a Cloudflare challenge', async () => {
   assert.equal(h.fetches.length, 1);
   assert.equal(h.records.find((entry) => entry.action === 'link-probe')?.result, 'http-403');
   assert.equal(deletes(h).length, 0);
+  assert.equal(h.reviews.length, 0);
 });

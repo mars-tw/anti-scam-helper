@@ -48,10 +48,17 @@ test("補送也失敗就停，不再送第三次", async () => {
   assert.equal(result.answer.type, "error");
 });
 
-test("LINE 端 SEND_FAILED：補送拿掉 @ 與引用", async () => {
+// 11/28 11:16（Grok Bot 准）：原本一次就拿掉 @ 與引用；改成階段 1 只拿掉引用、保留 @，再失敗才拿掉 @。完整情境見 guard-notice-retry-mention-20261128.test.mjs。
+test("LINE 端 SEND_FAILED：第一次補送只拿掉引用、保留 @", async () => {
   const server = fakeServer([{ type: "error", code: "SEND_FAILED" }, { type: "sent" }]);
   await sendNotice(server.send, { chatId: "c", text: "@u t", mentions: [{ userId: "u", start: 0, end: 2 }], replyTo: "999" });
-  assert.deepEqual(server.frames.map((f) => [Boolean(f.replyTo), Boolean(f.mentions)]), [[true, true], [false, false]]);
+  assert.deepEqual(server.frames.map((f) => [Boolean(f.replyTo), Boolean(f.mentions)]), [[true, true], [false, true]]);
+});
+
+test("LINE 端 SEND_FAILED：階段 1 又失敗，第二次補送才拿掉 @ 與引用", async () => {
+  const server = fakeServer([{ type: "error", code: "SEND_FAILED" }, { type: "error", code: "SEND_FAILED" }, { type: "sent" }]);
+  await sendNotice(server.send, { chatId: "c", text: "@u t", mentions: [{ userId: "u", start: 0, end: 2 }], replyTo: "999" });
+  assert.deepEqual(server.frames.map((f) => [Boolean(f.replyTo), Boolean(f.mentions)]), [[true, true], [false, true], [false, false]]);
 });
 
 test("canMention：只 @ 最近發過言的人，其餘名字拿掉、位置平移", async () => {

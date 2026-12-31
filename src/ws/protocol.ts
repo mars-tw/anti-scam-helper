@@ -1,4 +1,4 @@
-import type { AuthState, Channel, Mention, Message, Note, Profile, ReactionKind, Reactions, ReadPosition, ScamAnalysis, StickerPackage } from "../model/dto.js";
+import type { AuthState, Channel, ChatManager, Mention, Message, Note, Profile, ReactionKind, Reactions, ReadPosition, ScamAnalysis, StickerPackage } from "../model/dto.js";
 
 export type ListenState = "starting" | "listening" | "reconnecting";
 
@@ -51,12 +51,16 @@ export type ServerFrame =
   | { type: "file"; requestId: string; chatId: string; messageId: string; name: string; data: string }
   /** Answer to a bot's `notes:list`: the OpenChat's recent notes (記事本), newest first. */
   | { type: "notes"; requestId: string; chatId: string; notes: Note[] }
+  /** Answer to a bot's `note:delete`: the OpenChat note is gone; `already` means it was deleted earlier and LINE was not called again. */
+  | { type: "note:deleted"; requestId: string; chatId: string; postId: string; already?: true }
   /** Answer to a bot's `invite:own`: this OpenChat's existing invitation links (read-only) and its square mid. */
   | { type: "invite:own"; requestId: string; chatId: string; squareMid: string; links: string[] }
   /** Answer to a bot's `invite:lookup`: the OpenChat a ticket belongs to (`found: false` when LINE does not know it). */
-  | { type: "invite:lookup"; requestId: string; chatId: string; found: boolean; squareMid?: string }
+  | { type: "invite:lookup"; requestId: string; chatId: string; found: boolean; squareMid?: string; chatMid?: string; chatName?: string; chatMemberCount?: number; squareName?: string; squareMemberCount?: number }
   /** Answer to a bot's `thread:fetch`: one OpenChat thread's messages (read-only), oldest first. */
   | { type: "thread"; requestId: string; chatId: string; threadId: string; messages: Message[] }
+  /** Answer to a bot's `managers:list`: the OpenChat's owner and co-admins (LINE's crown), owner first. */
+  | { type: "managers"; requestId: string; chatId: string; managers: ChatManager[] }
   /** An OpenChat's note count changed (a note was posted or removed): bots may list notes again. */
   | { type: "note:status"; chatIds: string[]; noteCount?: number; latestCreatedAt?: number }
   /** Answer to a client `ping`: lets the page tell a silent connection from a dead one. */
@@ -81,12 +85,16 @@ export type ClientFrame =
   | { type: "message:delete"; requestId: string; chatId: string; messageId: string }
   /** Bots only, read-only: the OpenChat's recent notes (記事本). */
   | { type: "notes:list"; requestId: string; chatId: string; limit?: number }
+  /** Bots only, with `api.moderation`: delete someone else's note (記事本 post) in an OpenChat where this account is a manager. Never the account's own or a manager's notes. */
+  | { type: "note:delete"; requestId: string; chatId: string; postId: string }
   /** Bots only, read-only: this OpenChat's own invitation links as LINE already shows them (never creates or resets one). */
   | { type: "invite:own"; requestId: string; chatId: string }
   /** Bots only, read-only: which OpenChat an invitation ticket (from a QR code) belongs to; never joins. */
   | { type: "invite:lookup"; requestId: string; chatId: string; ticket: string }
   /** Bots only, read-only: one OpenChat thread's (討論串) messages; never joins the thread or marks it read. */
   | { type: "thread:fetch"; requestId: string; chatId: string; threadId: string; limit?: number }
+  /** Bots only, read-only: the OpenChat's owner and co-admins (crown holders); they may be tagged without having spoken lately. */
+  | { type: "managers:list"; requestId: string; chatId: string }
   /** Bots only, with `api.moderation`: the picture of an image message shown by this server (e.g. to read QR codes). */
   | { type: "media:fetch"; requestId: string; chatId: string; messageId: string }
   | { type: "file:fetch"; requestId: string; chatId: string; messageId: string }

@@ -1,16 +1,19 @@
 // 判定與處置政策（純函式，測試見 test/guard-policy.test.mjs）。
 // 目的：減少誤判（地端小模型、看圖模型、冒名比對），但不漏掉真正的詐騙。
 
+import { unlinkListNumbers } from "./list-number.mjs";
+
 // 「有沒有具體的詐騙訊號」：連結、LINE 邀請／ID、金錢或投資字眼、私下聯繫。
 // 規則 0 分、又沒有這些訊號的短訊息，地端小模型判 SCAM 也只是雜訊（原本就不會送覆核），乾脆不問它。
 const LINK = /https?:\/\/|www\.|(?<![\w.@-])(?:[a-z0-9-]+\.)+[a-z]{2,}\/[\w-]|line\.me|lin\.ee/i;
 const LINE_ID = /(line|賴)\s*(id)?\s*[:：]|加\s*(我\s*)?(賴|line)/i;
 const MONEY = /匯款|轉帳|入金|出金|儲值|投資|獲利|報酬|收益|穩賺|保證|帶單|飆股|股票|老師|虛擬貨幣|加密貨幣|USDT|泰達幣|幣圈|貸款|借錢|博弈|娛樂城|百家樂|中獎|領取|兼職|刷單|日領|日結|月入|私訊|私聊|密我|加好友|免費領|優惠碼|折扣碼|領紅包|紅包|點數/i;
 
-export function hasLink(text) { return LINK.test(String(text ?? "")); }
+// 12/5：編號清單裡的「5.Austin/台北」不是網址（見 list-number.mjs）。
+export function hasLink(text) { return LINK.test(unlinkListNumbers(String(text ?? ""))); }
 
 export function hasScamSignal(text) {
-  const t = String(text ?? "").normalize("NFKC");
+  const t = unlinkListNumbers(String(text ?? "").normalize("NFKC"));
   return LINK.test(t) || LINE_ID.test(t) || MONEY.test(t);
 }
 
@@ -153,7 +156,8 @@ const ANY_URL = /(https?:\/\/)?(?<![\w.@-])(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s，�
 export function sanitizeLinks(text, allow = []) {
   let official = false;
   const allowed = (url) => { const key = normalizeUrl(url); return allow.some((prefix) => key === prefix || key.startsWith(`${prefix}/`)); };
-  let cleaned = String(text ?? "").replace(LINE_URL, (url) => {
+  // 12/5：先把編號清單裡的「N.英文」換成「N、英文」，後面的計分、展開、模型都不會把它當網址。
+  let cleaned = unlinkListNumbers(String(text ?? "")).replace(LINE_URL, (url) => {
     if (allowed(url)) { official = true; return "［本社群官方連結］"; }
     if (!LINE_INVITE_PATH.test(normalizeUrl(url))) return "［LINE 官方網站］";
     return url;
@@ -336,7 +340,7 @@ export function learnOnlyChats(groupPolicies = {}) {
   return new Set(Object.entries(groupPolicies ?? {}).filter(([, policy]) => policy?.learnOnly === true).map(([chatId]) => chatId));
 }
 /** 會對聊天室產生動作（發送、刪除、收回、表情、踢人、抓圖、已讀、詐騙判斷）的請求；只學習的群一律擋下。讀歷史與記事本不擋。 */
-export const LEARN_ONLY_BLOCKED_FRAMES = new Set(["message:send", "message:delete", "message:unsend", "message:react", "member:remove", "media:fetch", "chat:read", "scam:check"]);
+export const LEARN_ONLY_BLOCKED_FRAMES = new Set(["message:send", "message:delete", "message:unsend", "message:react", "member:remove", "media:fetch", "chat:read", "scam:check", "note:delete"]);
 export function blockedForLearnOnly(frame, chats, { mediaChats, sendChats } = {}) {
   if (!frame || !chats?.has(frame.chatId) || !LEARN_ONLY_BLOCKED_FRAMES.has(frame.type)) return false;
   // 延伸學習（learnExt）的只學習群：只放行「讀圖片」，發送、刪除、踢人等照擋。
@@ -361,7 +365,7 @@ export function warnOnlyChats(groupPolicies = {}) {
   return new Set(Object.entries(groupPolicies ?? {}).filter(([, policy]) => policy?.warnOnly === true).map(([chatId]) => chatId));
 }
 /** 只警告的群：踢人與刪訊息的請求一律擋（發通知照常）。 */
-export const WARN_ONLY_BLOCKED_FRAMES = new Set(["member:remove", "message:delete"]);
+export const WARN_ONLY_BLOCKED_FRAMES = new Set(["member:remove", "message:delete", "note:delete"]);
 export function blockedForWarnOnly(frame, chats) {
   return Boolean(frame && chats?.has(frame.chatId) && WARN_ONLY_BLOCKED_FRAMES.has(frame.type));
 }
@@ -443,6 +447,52 @@ export function botCampChats(groupPolicies = {}) {
   return out;
 }
 
+/** groupPolicies 裡 allowSummary:true 的群（不論是否 learnOnly）。只學習群要靠這個進 botCamp；非只學習但不在 chat.chats 的群（例如 warnOnly）也用這份名單放行送出整理。 */
+export function allowSummaryChats(groupPolicies = {}) {
+  const out = new Set();
+  for (const [chatId, p] of Object.entries(groupPolicies ?? {})) {
+    if (p?.allowSummary === true) out.add(chatId);
+  }
+  return out;
+}
+
+/**
+ * 這個群能不能送出 /ai整理 結果（不含 dryRun）。
+ * 只學習群須 allowSummary（botCamp.summary 或 allowSummary 名單）；
+ * 非只學習群：在 chat.chats 內，或 policy 設了 allowSummary（例如不在 chat.chats 的 warnOnly 群）。
+ * 不改變踢／刪／計分／判決。
+ */
+export function summarySendAllowed(chatId, { botCamp, learnOnly, chatChats, allowSummary } = {}) {
+  if (botCamp?.get?.(chatId)?.summary) return true;
+  if (allowSummary?.has?.(chatId)) return true;
+  if (learnOnly?.has?.(chatId)) return false;
+  if (Array.isArray(chatChats) && !chatChats.includes(chatId)) return false;
+  return true;
+}
+
+/**
+ * 一般 send() 能不能對這個 chatId 發訊息。
+ * 整理在 allowSummary 群也要能送；不因此開放 question() 的 @ 回覆（question 仍只看 chat.chats）。
+ */
+export function maySendToChat(chatId, { chatChats, botCamp, allowSummary } = {}) {
+  if (Array.isArray(chatChats) && !chatChats.includes(chatId) && !botCamp?.has?.(chatId) && !allowSummary?.has?.(chatId)) return false;
+  return true;
+}
+
+/**
+ * 守衛所管的一群：整理與生圖是否已開。供盤點測試用。
+ * imageGen.enabled 須為 true，且 chats 白名單含該群（空名單＝不開）。
+ */
+export function commandFeatures(chatId, { groupPolicies = {}, chatChats, imageGen = {} } = {}) {
+  const camp = botCampChats(groupPolicies);
+  const learnOnly = new Set(Object.entries(groupPolicies).filter(([, p]) => p?.learnOnly === true).map(([id]) => id));
+  const allowSummary = allowSummaryChats(groupPolicies);
+  const summary = summarySendAllowed(chatId, { botCamp: camp, learnOnly, chatChats, allowSummary });
+  const chats = Array.isArray(imageGen.chats) ? imageGen.chats : [];
+  const image = imageGen.enabled === true && chats.includes(chatId);
+  return { summary, imageGen: image };
+}
+
 /**
  * 解析看圖模型回覆的標籤。
  * 模型有時第一行寫 UNSURE，後文又自我修正成 OK／SCAM。
@@ -505,6 +555,44 @@ export function kickModeFor(chatId, { globalMode = "notify", groupPolicies = {} 
   return p.kickMode === "kick" ? "kick" : globalMode;
 }
 
+/** 模型家族：claude／openai／grok／meta…（看模型名稱開頭）。沒有實際回答的模型（none、cached、空白）回 ""。 */
+export function modelFamily(model) {
+  const m = String(model ?? "").trim().toLowerCase();
+  if (!m || m === "none" || m === "cached") return "";
+  if (m.startsWith("claude")) return "claude";
+  if (m.startsWith("gpt") || /^o\d/.test(m)) return "openai";
+  if (m.startsWith("grok")) return "grok";
+  if (m.startsWith("muse") || m.startsWith("llama")) return "meta";
+  return m.replace(/[-_.:\s].*$/, "");
+}
+/** 強的第一層：Claude 或官方 OpenAI GPT（11/27 起兩者同列「有額度就先用」的金鑰節點）。 */
+export function strongFirstLayer(model) {
+  const f = modelFamily(model);
+  return f === "claude" || f === "openai";
+}
+/** 兩層是兩個意見：兩邊都有實際回答的模型，而且不是同一個模型。 */
+export function independentModels(a, b) {
+  const x = String(a ?? "").trim().toLowerCase(), y = String(b ?? "").trim().toLowerCase();
+  return Boolean(modelFamily(x) && modelFamily(y) && x !== y);
+}
+/** 兩層來自不同家族（Claude／GPT／Grok／Meta 各算一家）。 */
+export function differentFamilies(a, b) {
+  const x = modelFamily(a), y = modelFamily(b);
+  return Boolean(x && y && x !== y);
+}
+
+/**
+ * 12/4：一般網頁內文命中超高分類別（股票推薦群、高獲利老師、色情、假精品…）時，兩個模型看「訊息＋頁面摘要」的結論。
+ *  confirmed：兩層都明確判 SCAM、是兩個不同的模型，而且第一層是 Claude／GPT 或覆核是別家（同 decideChatKick 的強弱規則）→ 才算確認、可照原本刪踢；
+ *  cleared：沒有人判 SCAM、至少一個判 OK → 當一般網頁（不標、不刪、不踢）；
+ *  unverified：意見不一、不確定、叫不到、或只有同一家／同一個模型 → 不刪不踢，交人工看。
+ */
+export function pageCategoriesVerdict({ verdict, model, review, reviewModel } = {}) {
+  if (verdict === "SCAM" && review === "SCAM" && independentModels(model, reviewModel) && (strongFirstLayer(model) || differentFamilies(model, reviewModel))) return "confirmed";
+  if (verdict !== "SCAM" && review !== "SCAM" && (verdict === "OK" || review === "OK")) return "cleared";
+  return "unverified";
+}
+
 /**
  * 開踢人的群（groupPolicies[id].kickMode = "kick"）專用判定，維護者 10/22 定的條件：
  * 規則分數 ≥ strongScore 且第一層 Claude（claude-*，A→B）判 SCAM 才考慮踢；
@@ -513,22 +601,27 @@ export function kickModeFor(chatId, { globalMode = "notify", groupPolicies = {} 
  * 覆核由 Grok 回答時規則同 Meta：SCAM 踢、沒回應照踢、OK／UNSURE 只通知（覆核鏈：Grok → Meta）。
  * 不符合前提（分數不夠、第一層沒判 SCAM）回 undefined，交回一般流程。
  */
-export function decideChatKick({ score, strongScore = 6, verdict, model, review, expandedInvite = false, ordinaryMember = false }) {
+export function decideChatKick({ score, strongScore = 6, verdict, model, review, reviewModel, expandedInvite = false, ordinaryMember = false }) {
   // 維護者 10/24 08:41：踢人群裡短網址展開確認是 LINE 群組邀請、一般成員發、覆核判 SCAM → 刪文＋踢人（第一層 UNSURE／SCAM 皆可）。
   // 展開失敗（呼叫端不會傳 expandedInvite）、覆核失敗／逾時／空白、覆核非 SCAM、第一層明確 OK → 不走這條。
   if (expandedInvite && ordinaryMember && review === "SCAM" && (verdict === "UNSURE" || verdict === "SCAM")) return "kick";
   if (!(score >= strongScore) || verdict !== "SCAM") return undefined;
-  if (!/^claude/i.test(String(model ?? ""))) return "notice";
-  if (review === "SCAM" || review === undefined || review === "UNAVAILABLE") return "kick";
-  return "notice";
+  // 12/4（士軒「修好能自動切換就好，額度是免費額度我不付錢補」）：不再寫死 Claude。
+  // 第一層是 Claude 或官方 GPT（強的第一層）→ 照原本 Claude 的條件：覆核 SCAM、沒回應照踢，OK／UNSURE 只通知。
+  // 第一層落到 Grok／Meta → 要覆核由「不同家族」的模型明確判 SCAM 才踢；只剩同一家（例如全是 Meta）時只通知，不靠一家模型踢人。
+  if (strongFirstLayer(model)) return review === "SCAM" || review === undefined || review === "UNAVAILABLE" ? "kick" : "notice";
+  return review === "SCAM" && differentFamilies(model, reviewModel) ? "kick" : "notice";
 }
 
 /** 錯誤分類碼（只看錯誤摘要，不含秘密與訊息原文）：給每日稽核統計用。 */
 export function errorCode(kind, detail) {
-  const d = String(detail ?? "");
+  let d = String(detail ?? "");
+  // 12/18：模型錯誤寫成「模型 / 金鑰環境變數名稱：錯誤」。環境變數名稱（MODEL_API_KEY 等）不是錯誤碼，只看冒號後面；
+  // 之前 Meta 的空回答、HTTP 404 都被分成 MODEL_API_KEY，看起來像金鑰壞掉。HTTP 狀態碼也接受「HTTP 404」（中間空格）。
+  if (kind === "model" && d.includes("：")) d = d.slice(d.indexOf("：") + 1);
   const m = d.match(/\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE)\b/);
   if (m) return m[1];
-  if (/HTTP_?(\d{3})/.test(d)) return `HTTP_${d.match(/HTTP_?(\d{3})/)[1]}`;
+  if (/HTTP[_ ]?(\d{3})/.test(d)) return `HTTP_${d.match(/HTTP[_ ]?(\d{3})/)[1]}`;
   const code = d.match(/\b([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\b/);
   if (code) return code[1];
   if (/empty-or-unusable/i.test(d)) return "MODEL_EMPTY";
@@ -651,4 +744,11 @@ export function countActualActions(entries) {
     if (a === "notified" || a === "note-notified") out.notified += 1;
   }
   return out;
+}
+
+/** groupPolicies[chatId].mentionExclude：通知不 @ 的成員 ID（完全相等）。非陣列＝沒有排除；只取非空字串。回傳 Set。 */
+export function mentionExcludeIds(policy) {
+  const list = policy?.mentionExclude;
+  if (!Array.isArray(list)) return new Set();
+  return new Set(list.filter((id) => typeof id === "string" && id.length > 0));
 }

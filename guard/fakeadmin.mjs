@@ -48,6 +48,17 @@ export function analyzeName(rawName) {
   return { signals, compact };
 }
 
+/** 士軒 11/27 12:07：冒名暱稱字樣只認「管理員」或「小編」（含簡體、拆字、全形）。小幫手／客服／官方／群主／版主／站長／admin／support／staff 都不算。 */
+export const IMPERSONATION_TITLE_RE = /管理員|管理员|小編|小编/;
+
+export function hasImpersonationStaffNick(rawName) {
+  const raw = String(rawName ?? "");
+  const normal = deconfuse(raw.normalize("NFKC")).toLowerCase();
+  const visible = normal.replace(INVISIBLE_ALL, "");
+  const compact = visible.replace(/[\s\p{P}\p{S}\p{C}\p{M}]/gu, "");
+  return IMPERSONATION_TITLE_RE.test(compact);
+}
+
 /**
  * 綜合暱稱與頭像。sameGroupImpersonation：暱稱冒充同群群主／管理員（頭像訊號只在這時算數）。avatarCrown：頭像判定有假皇冠／官方徽章（true／false／undefined＝沒查）。
  * fake：算是假冒管理員；byName：光看暱稱就成立（可以進「冒名＋連結」踢人）；strong：兩種以上訊號（單獨也值得通知一次）。

@@ -5,6 +5,19 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { dirname } from "node:path";
 import { scrubNotice } from "./notice.mjs";
 import { grokCli } from "./grok-cli.mjs";
+import { wellFormedText } from "./unicode-safe.mjs";
+import { responsesBody, responsesText } from "./responses-api.mjs";
+import {
+  httpErrorFromResponse,
+  isCountableFailure,
+  isKeyAuthError,
+  isQuotaExhausted,
+  orderPreferredFirst,
+  recordFailure,
+  recordSuccess,
+  resolveCooldownOpts,
+  shouldSkipNode,
+} from "./llm-cooldown.mjs";
 
 export const SUMMARY_DEFAULTS = {
   enabled: false,
@@ -280,21 +293,36 @@ export function cloudLlmChain(llm, cloudFallback) {
   const chain = [];
   for (let node = llm; node; node = node.fallback) if (!isLocalLlm(node)) chain.push({ ...node, fallback: undefined });
   if (cloudFallback && !isLocalLlm(cloudFallback) && !chain.some((n) => n.backend === cloudFallback.backend && n.baseUrl === cloudFallback.baseUrl && n.model === cloudFallback.model)) chain.push({ ...cloudFallback, fallback: undefined });
-  return chain;
+  // 11/27：設定把 Claude 寫在 Grok 後面時，整理鏈仍先試 Claude／官方 OpenAI。
+  return orderPreferredFirst(chain);
 }
-/** 依序試雲端鏈；全部失敗丟最後一個錯誤。 */
+/** 依序試雲端鏈（先 Claude／官方 OpenAI，再 Grok／其他）；餘額不足立刻冷卻。全部失敗丟最後一個錯誤。 */
 export async function cloudComplete(chain, system, user, maxTokens, { completeOne = chatComplete } = {}) {
   if (!chain.length) throw new Error("NO_CLOUD_LLM");
+  const ordered = orderPreferredFirst(chain.map((node) => ({ ...node, fallback: undefined })));
   let last;
-  for (const node of chain) {
+  for (const node of ordered) {
     if (isLocalLlm(node)) continue;
-    try { return await completeOne(node, system, user, maxTokens); } catch (error) { last = error; }
+    if (shouldSkipNode(node, ordered)) continue;
+    try {
+      const result = await completeOne(node, system, user, maxTokens);
+      recordSuccess(node);
+      return result;
+    } catch (error) {
+      last = error;
+      const quota = isQuotaExhausted(error);
+      const keyAuth = isKeyAuthError(error);
+      if (quota || keyAuth || isCountableFailure(error)) recordFailure(node, { ...resolveCooldownOpts(undefined, node), immediate: quota || keyAuth });
+    }
   }
   throw last ?? new Error("FAILED");
 }
 
 /** OpenAI 相容的 chat/completions，回傳文字與 usage。金鑰只從環境變數讀，不記錄。 */
 export async function chatComplete(llm, system, user, maxTokens, { fetchImpl = fetch } = {}) {
+  // 11/23：送模型前先移除落單代理字元（被截斷的半個 emoji），避免對方回「not valid JSON」。
+  system = wellFormedText(system);
+  user = wellFormedText(user);
   // 主機上已登入的 Grok CLI（訂閱，不用 API 金鑰）。
   if (llm.backend === "grok-cli") {
     const result = await grokCli(llm, system, user, {});
@@ -312,25 +340,25 @@ export async function chatComplete(llm, system, user, maxTokens, { fetchImpl = f
       body: JSON.stringify({ model: llm.model, system, messages: [{ role: "user", content: user }], max_tokens: llm.maxTokens ?? maxTokens ?? 4096 }),
       signal: AbortSignal.timeout(llm.timeoutMs ?? 240_000),
     });
-    if (!response.ok) throw new Error(`HTTP_${response.status}`);
+    if (!response.ok) throw await httpErrorFromResponse(response);
     const data = await response.json();
     const text = (data?.content ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
     if (!text.trim()) throw new Error("EMPTY");
     return { text: text.trim(), usage: { input: Number(data.usage?.input_tokens) || 0, output: Number(data.usage?.output_tokens) || 0 } };
   }
-  // OpenAI Responses 格式（例如 Meta）。
+  // OpenAI Responses 格式（例如 Meta）。本文與解析和 llm.mjs 共用 responses-api.mjs（節點設 effort 會送 reasoning.effort）。
   if (llm.backend === "responses") {
     const response = await fetchImpl(`${String(llm.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "")}/responses`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify({ model: llm.model, instructions: system, input: [{ role: "user", content: [{ type: "input_text", text: user }] }], stream: false, max_output_tokens: llm.maxTokens ?? maxTokens }),
+      body: JSON.stringify(responsesBody(llm, system, [{ type: "input_text", text: user }], maxTokens)),
       signal: AbortSignal.timeout(llm.timeoutMs ?? 240_000),
     });
-    if (!response.ok) throw new Error(`HTTP_${response.status}`);
+    if (!response.ok) throw await httpErrorFromResponse(response);
     const data = await response.json();
-    const text = typeof data?.output_text === "string" && data.output_text ? data.output_text
-      : (data?.output ?? []).filter((i) => i.type === "message").flatMap((i) => i.content ?? []).filter((p) => p.type === "output_text").map((p) => p.text).join("\n");
-    if (!text?.trim()) throw new Error("EMPTY");
+    const { text, emptyReason } = responsesText(data);
+    // 12/18：沒答案時附上原因（例如 incomplete:max_output_tokens＝推理用完字數上限）。
+    if (!text?.trim()) throw new Error(`EMPTY（${emptyReason}）`);
     return { text: text.trim(), usage: { input: Number(data.usage?.input_tokens) || 0, output: Number(data.usage?.output_tokens) || 0 } };
   }
   const response = await fetchImpl(`${String(llm.baseUrl).replace(/\/$/, "")}/chat/completions`, {
@@ -339,7 +367,7 @@ export async function chatComplete(llm, system, user, maxTokens, { fetchImpl = f
     body: JSON.stringify({ model: llm.model, messages: [{ role: "system", content: system }, { role: "user", content: user }], [llm.maxTokensField ?? "max_tokens"]: maxTokens, temperature: 0.2 }),
     signal: AbortSignal.timeout(llm.timeoutMs ?? 240_000),
   });
-  if (!response.ok) throw new Error(`HTTP_${response.status}`);
+  if (!response.ok) throw await httpErrorFromResponse(response);
   const data = await response.json();
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new Error("EMPTY");

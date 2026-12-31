@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { makeEnforcementGate, protectedFromConfig, similarName, normalizeGuardName, ENFORCEMENT_FRAMES, HAO_NO_AUTO_KICK, HAO_KICK_NOTE, gateForConfig, noAutoKickSet, readNoKickFlags, DEFAULT_NO_KICK_FLAG, DEFAULT_NO_KICK_CHATS } from "../guard/enforcement-gate.mjs";
+import { makeEnforcementGate, protectedFromConfig, similarName, normalizeGuardName, ENFORCEMENT_FRAMES, HAO_NO_AUTO_KICK as BUILTIN_NO_AUTO_KICK, HAO_KICK_NOTE, NO_AUTO_KICK_NOTE, gateForConfig, noAutoKickSet, noAutoKickEntries, kickNoteFor, readNoKickFlags, DEFAULT_NO_KICK_FLAG, DEFAULT_NO_KICK_CHATS } from "../guard/enforcement-gate.mjs";
+import { HAO_FIXTURE as HAO_NO_AUTO_KICK, haoPolicies } from "./hao-fixture.mjs";
 import { planManualKick } from "../guard/manual-kick-once.mjs";
 
 const cfg = {
@@ -105,7 +106,9 @@ test("旗標檔：存在就擋 member:remove，不存在就不擋；按群清單
   assert.equal(listed.check({ type: "member:remove", chatId: "cOther", messageId: "m1" }).reason, "no-kick-switch");
 });
 
-test("Hao 三群預設不自動踢，kickNote 寫明 2026-11-06 08:32；autoKick 才恢復", () => {
+test("Hao 三群不自動踢（config groupPolicies.autoKick=false），kickNote 寫明 2026-11-06 08:32；autoKick:true 才恢復", () => {
+  // Grok Bot 11/29 10:43：真實群 ID 不放 git——程式內建名單為空，名單全由 config 給。
+  assert.deepEqual([...BUILTIN_NO_AUTO_KICK], []);
   assert.equal(HAO_NO_AUTO_KICK.length, 3);
   for (const entry of HAO_NO_AUTO_KICK) {
     assert.match(entry.kickNote, /2026-11-06 08:32/);
@@ -113,7 +116,7 @@ test("Hao 三群預設不自動踢，kickNote 寫明 2026-11-06 08:32；autoKick
     assert.equal(entry.kickNote, HAO_KICK_NOTE);
   }
   const quiet = { GUARD_NO_KICK_FILE: "/tmp/guard-no-kick-absent", GUARD_NO_KICK_CHATS_FILE: "/tmp/guard-no-kick-chats-absent" };
-  const armed = gateForConfig({ kickMode: "kick", kickScope: { allChats: true } }, { env: quiet });
+  const armed = gateForConfig({ kickMode: "kick", kickScope: { allChats: true }, groupPolicies: haoPolicies() }, { env: quiet });
   armed.gate.note({ messageId: "m1", senderId: "pSCAM", senderName: "投資老師Amy" });
   for (const entry of HAO_NO_AUTO_KICK) {
     const result = armed.gate.check({ type: "member:remove", chatId: entry.chatId, messageId: "m1" });
@@ -121,13 +124,24 @@ test("Hao 三群預設不自動踢，kickNote 寫明 2026-11-06 08:32；autoKick
     assert.match(result.kickNote, /先關Hao踢人/);
     assert.equal(armed.chatKickMode(entry.chatId), "notify");
   }
-  const reopened = "m6e67dc9769ef0f015e9bf37110ea4b9e";
-  const allow = gateForConfig({ kickMode: "kick", groupPolicies: { [reopened]: { autoKick: true } } }, { env: quiet });
+  assert.deepEqual(noAutoKickEntries(haoPolicies()).map((e) => e.label), ["Claude Code", "Codex", "xAI Grok"]);
+  // config 沒指定：不在不自動踢名單（線上另有 GUARD_NO_KICK_CHATS 旗標檔）
+  const bare = gateForConfig({ kickMode: "kick", kickScope: { allChats: true } }, { env: quiet });
+  assert.equal(bare.noAutoKickChats.size, 0);
+  // autoKick:false 但沒寫 kickNote：用通用註記
+  assert.equal(kickNoteFor("cX", { cX: { autoKick: false } }), NO_AUTO_KICK_NOTE);
+  const reopened = HAO_NO_AUTO_KICK[0].chatId;
+  const allow = gateForConfig({ kickMode: "kick", groupPolicies: haoPolicies({ [reopened]: { autoKick: true } }) }, { env: quiet });
   allow.gate.note({ messageId: "m1", senderId: "pSCAM", senderName: "投資老師Amy" });
   assert.equal(allow.gate.check({ type: "member:remove", chatId: reopened, messageId: "m1" }).allow, true);
-  assert.equal(noAutoKickSet({ [reopened]: { autoKick: true } }).has(reopened), false);
+  assert.equal(noAutoKickSet(haoPolicies({ [reopened]: { autoKick: true } })).has(reopened), false);
+  assert.equal(noAutoKickSet(haoPolicies({ [reopened]: { autoKick: true } })).size, 2);
+  // 範例設定檔：不含真實群 ID，但示範 autoKick:false＋kickNote 寫法
   const example = JSON.parse(readFileSync(new URL("../guard/guard.config.example.json", import.meta.url), "utf8"));
-  for (const entry of HAO_NO_AUTO_KICK) assert.match(example.groupPolicies[entry.chatId].kickNote, /2026-11-06 08:32 士軒「先關Hao踢人」/);
+  const exEntries = noAutoKickEntries(example.groupPolicies);
+  assert.equal(exEntries.length, 3);
+  for (const entry of exEntries) assert.match(entry.kickNote, /2026-11-06 08:32 士軒「先關Hao踢人」/);
+  assert.doesNotMatch(JSON.stringify(example), /\bm[0-9a-f]{32}\b/);
 });
 
 test("手動腳本與守衛走同一關卡：旗標、Hao、換新 ID 都不連線，且不新增 ID", () => {
@@ -140,7 +154,7 @@ test("手動腳本與守衛走同一關卡：旗標、Hao、換新 ID 都不連�
   assert.equal(flagged.decision.reason, "no-kick-switch");
   assert.deepEqual(flagged.addedIds, []);
   const hao = planManualKick({
-    config: { kickMode: "kick", enforcement: { noKickFlagFile: join(dir, "absent"), noKickChatsFile: chats } },
+    config: { kickMode: "kick", groupPolicies: haoPolicies(), enforcement: { noKickFlagFile: join(dir, "absent"), noKickChatsFile: chats } },
     frame: { chatId: HAO_NO_AUTO_KICK[1].chatId, messageId: "m1", senderId: "pSCAM", senderName: "投資老師Amy" },
   });
   assert.equal(hao.decision.reason, "recorded-kick-note");
@@ -184,13 +198,17 @@ test("guard.mjs：踢人與刪文都先經過總關卡，forced 不能繞過 not
   const src = readFileSync(new URL("../guard/guard.mjs", import.meta.url), "utf8");
   assert.match(src, /function sendKick\(ws, frame, hint\) \{\n  if \(enforcementBlocked\(frame, hint\)\) return;/);
   assert.match(src, /function call\(ws, frame, timeoutMs = 30_000, hint\) \{\n  const blocked = enforcementBlocked\(frame, hint\);/);
-  assert.match(src, /const blocked = frame \? enforcementBlocked\(frame\) : null;/);
+  assert.match(
+    src,
+    /const blocked = frame\s*\?\s*enforcementBlocked\(frame,\s*\{\s*forgedNameDelete:\s*frame\.forgedNameDelete === true,\s*forgedFollowupKick:\s*frame\.forgedFollowupKick === true,\s*highRisk9Kick:\s*frame\.highRisk9Kick === true,\s*highRisk9:\s*frame\.highRisk9 === true,\s*highRisk9Confirmed:\s*frame\.highRisk9Confirmed === true,\s*lookalikeMove:\s*frame\.lookalikeMove === true\s*\}\)\s*:\s*null;/, // 12/24 加 lookalikeMove（5bc4d4d，只放行刪文）；11/26 21:00 加 highRisk9Confirmed（只在呼叫端 excepted 時生效）
+  );
+  assert.match(src, /delete frame\.forgedNameDelete;[\s\S]*?rawSend/);
   assert.equal((src.match(/ws\.send\(JSON\.stringify\(\{ type: "member:remove"/g) ?? []).length, 0);
   const removes = [...src.matchAll(/sendKick\(ws, \{ type: "member:remove"/g)].length;
   const frames = [...src.matchAll(/\{ type: "member:remove"/g)].length;
-  assert.equal(removes, 3);
+  assert.equal(removes, 4, "11/26 加 highRisk9 踢→回報→刪那條");
   assert.equal(frames, removes + 1, "多出來的那一個是 gateKickStop 交給總關卡的 frame，不是送出");
-  assert.match(src, /function gateKickStop\(message\) \{\n  const frame = \{ type: "member:remove"/);
+  assert.match(src, /function gateKickStop\(message(?:, [^\)]*)?\) \{\n  const frame = \{ type: "member:remove"/);
   assert.match(src, /const forced = mode === "kick" && \(entry\.forceScopeKick === true \|\| config\.kickScope\?\.allChats === true\)/);
   assert.match(src, /const escalate = undefined;/);
   assert.match(src, /kickWithInvite === true && chatKickMode\(message\.channelId\) === "kick"/);

@@ -1,12 +1,19 @@
 // 冒名＋群組邀請：判斷前先展開短網址（維護者 10/29「冒名貼群邀請要踢，先展開短網址」）。
 // 純函式，方便測試。展開失敗不可當邀請直接踢，交給「無法辨識連結」流程。
+import { isChallengeKind } from "./kick-scope.mjs";
 
 const GROUP_INVITE_RE = /line\.me\/(?:R\/)?ti\/g2?\/|openchat\.line\.me\/|line\.me\/ti\/g2\//i;
 
-/** 短網址展開結果 → 冒名路徑要不要當成群組邀請。 */
+/**
+ * 短網址展開結果 → 冒名路徑要不要當成群組邀請。
+ * 12/7 上井生魚片群 is.gd：主機連 is.gd（連同官方查詢 API）都被 Cloudflare 擋（403 cf-mitigated: challenge），
+ * 原本只要有回應就當成「一般連結」，冒名收窄那條就把整則放過。人機驗證牆（Cloudflare 挑戰頁、其他驗證牆、假人機驗證）
+ * 看不到會連到哪，改算展開失敗（challenge＝true），照 10/29 的做法交給後面「無法辨識連結」請人工看；判斷門檻不變。
+ */
 export function inviteExpandOutcome(expanded) {
   if (expanded == null) return { inviteExpanded: false, expandFailed: true };
   if (expanded.invite === true) return { inviteExpanded: true, expandFailed: false, expandedUrl: expanded.url };
+  if (isChallengeKind(expanded.kind)) return { inviteExpanded: false, expandFailed: true, challenge: true, expandedUrl: expanded.url };
   return { inviteExpanded: false, expandFailed: false, expandedUrl: expanded.url };
 }
 
@@ -16,7 +23,7 @@ export function inviteExpandOutcome(expanded) {
  * @param {object} opts
  * @param {RegExp} opts.shortUrlRe 已知短網址服務
  * @param {RegExp} [opts.suspectRe] 疑似短網址（可選）
- * @param {(url:string)=>Promise<{invite?:boolean,url?:string}|undefined>} opts.expand
+ * @param {(url:string)=>Promise<{invite?:boolean,url?:string,kind?:string}|undefined>} opts.expand
  * @param {boolean} [opts.enabled=true]
  */
 export async function probeInviteShortUrl(text, { shortUrlRe, suspectRe, expand, enabled = true } = {}) {

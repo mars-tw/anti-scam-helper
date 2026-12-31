@@ -219,3 +219,14 @@ test("pending uploads are bounded by size as well as count, oldest dropped first
   assert.ok(media.getUpload(second, 0));
   assert.equal(media.getUpload(second, 11 * 60 * 1000), undefined, "and anything expires after ten minutes");
 });
+
+test("bot uploads are tagged and expire with the rest; a browser upload is not a bot upload", () => {
+  const media = new MediaService(1024, {});
+  const img = { mime: "image/png", bytes: Buffer.alloc(8) };
+  const browser = media.putUpload(img, 0);
+  const bot = media.putUpload(img, 0, { bot: true });
+  assert.equal(media.isBotUpload(browser, 0), false);
+  assert.equal(media.isBotUpload(bot, 0), true);
+  assert.equal(media.isBotUpload("upload-" + "0".repeat(32), 0), false);
+  assert.equal(media.isBotUpload(bot, 11 * 60 * 1000), false, "expired bot uploads do not stay tagged");
+});

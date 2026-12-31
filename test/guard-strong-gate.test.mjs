@@ -104,3 +104,54 @@ test("正常多頁電商站（站內連結多、無貨到付款、無名牌低�
   const e2 = shopEntry("這家襪子好穿 https://www.example-shop.com.tw/item/1", "www.example-shop.com.tw", html, "SCAM");
   assert.equal(outboundGate(e2, {}).send, false, "覆核誤判 SCAM 但分數低、無強特徵 → 仍不發");
 });
+
+// 士軒 11/17 08:34：「只修第一個，冒名加連結或假公告才提醒」——只通知、不進踢人分類。
+import { STRONG_IMPERSONATION_NOTICE, impersonationNotice, impersonationNoticeBlock } from "../guard/strong-gate.mjs";
+import { kickCategory } from "../guard/kick-scope.mjs";
+import { readFileSync } from "node:fs";
+const IMP_LINK = { verdict: "IMPERSONATION_INVITE", names: ["冒用「上井小編Amy」", "外部邀請／引流連結或 QR code"], score: 6 };
+const IMP_NOTICE = { verdict: "IMPERSONATION_INVITE", names: ["冒用「群主（上井生魚片）」", "假群組公告"], score: 6 };
+const IMP_TEXT = "官方福利群 名額有限 https://shorturl.at/AbC12";
+test("11/17 正向：冒用小編＋短網址（06:39 樣態）→ 只通知強特徵、會發", () => {
+  const g = outboundGate(IMP_LINK, { text: IMP_TEXT });
+  assert.equal(g.send, true); assert.equal(g.feature, STRONG_IMPERSONATION_NOTICE); assert.ok(g.score >= 6);
+});
+test("11/17 正向：冒用群主＋假群組公告（沒連結）→ 會發", () => {
+  const g = outboundGate(IMP_NOTICE, { text: "本群即將關閉，大家請改到新群聯繫" });
+  assert.equal(g.send, true); assert.equal(g.feature, STRONG_IMPERSONATION_NOTICE);
+});
+test("11/17 三條件缺一不發", () => {
+  // 一般成員貼連結、沒冒名
+  assert.equal(outboundGate({ verdict: "SCAM", review: "SCAM", score: 6, names: ["外部邀請／引流連結或 QR code", "網址"] }, { text: IMP_TEXT }).send, false);
+  assert.equal(outboundGate({ score: 3, names: ["短網址"] }, { text: IMP_TEXT }).send, false);
+  // 有冒名名稱但 verdict 不是 IMPERSONATION_INVITE
+  assert.equal(impersonationNotice({ verdict: "SCAM", names: IMP_LINK.names }), false);
+  assert.equal(outboundGate({ verdict: "SCAM", score: 6, names: IMP_LINK.names }, { text: IMP_TEXT }).send, false);
+  // 冒名但沒有連結／假公告（第二案：只自稱小編）
+  assert.equal(outboundGate({ verdict: "IMPERSONATION_INVITE", names: ["冒用「上井小編Amy」"], score: 6 }, { text: "大家好" }).send, false);
+  assert.equal(outboundGate({ verdict: "FAKE_ADMIN", names: ["假冒管理員", "暱稱自稱管理員／官方／小幫手"], score: 5 }, { text: "我是小編" }).send, false);
+  // verdict 對、有連結名稱，但沒有「冒用「」
+  assert.equal(impersonationNotice({ verdict: "IMPERSONATION_INVITE", names: ["外部邀請／引流連結或 QR code"] }), false);
+  assert.equal(impersonationNotice({ verdict: "IMPERSONATION_INVITE", names: ["冒用「某人」外部邀請"] }), false, "同一個名稱不能同時當兩個條件");
+});
+test("11/17 對抗：排除群、只學習群、kill switch、真管理員／白名單 → 不發", () => {
+  assert.equal(impersonationNoticeBlock({}), undefined);
+  assert.equal(impersonationNoticeBlock({ excluded: true }), "excluded-chat");
+  assert.equal(impersonationNoticeBlock({ learnOnly: true }), "learn-only");
+  assert.equal(impersonationNoticeBlock({ killSwitch: true }), "kill-switch");
+  assert.equal(impersonationNoticeBlock({ protectedSender: true }), "protected-sender");
+  const src = readFileSync(new URL("../guard/guard.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("function gateSend("), src.indexOf("const lastNotified = new Map()"));
+  assert.match(body, /gate\.feature === STRONG_IMPERSONATION_NOTICE/);
+  assert.match(body, /impersonationNoticeBlock\(\{ excluded: excludedChat\(entry\?\.chatId\), learnOnly: learnOnly\.has\(entry\?\.chatId\), killSwitch: killSwitchOn\(\), protectedSender: neverKick\(origin\) \}\)/);
+  assert.ok(body.indexOf("STRONG_IMPERSONATION_NOTICE") < body.indexOf("if (gate.send) return true;"), "限制要在一般放行之前");
+});
+test("11/17 對抗：這類只通知，不進踢人分類、不觸發踢人", () => {
+  for (const entry of [IMP_LINK, IMP_NOTICE]) {
+    assert.equal(kickCategory({ text: IMP_TEXT, names: entry.names, verdict: entry.verdict, impersonating: entry.names[0] }), undefined);
+    const d = kickScopeDecision({ chatId: "c1", text: IMP_TEXT, names: entry.names, verdict: entry.verdict, impersonating: entry.names[0] });
+    assert.equal(d.kick, false);
+  }
+  // 冒名＋真的群組邀請仍走原本的換群類（不被新分類吃掉）
+  assert.equal(strongFeature({ verdict: "IMPERSONATION_INVITE", names: ["冒用「小明」", "外部邀請／引流連結或 QR code"] }, { text: "https://line.me/ti/g2/aa" }), KICK_FAKE_GROUP);
+});
